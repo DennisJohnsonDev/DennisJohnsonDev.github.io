@@ -39,7 +39,7 @@ Twelve projects suit the spiral best, but any number works.
 
 ### Swap your photo or résumé
 
-- Photo: replace `assets/img/dennis.webp` (portrait, about 960 × 1200).
+- Photos: `assets/img/dennis-hero.webp` is the print in the hero spiral (head and shoulders, 4:5); `assets/img/dennis.webp` is the award photo in About.
 - Résumé: replace `assets/Dennis_Johnson_Resume.pdf`.
 - Social preview image: `assets/img/og.jpg` (1200 × 630).
 
@@ -48,10 +48,16 @@ Twelve projects suit the spiral best, but any number works.
 From this folder:
 
 ```bash
-python3 -m http.server 5173
+python3 tools/serve.py
 ```
 
 Then open http://localhost:5173. (Opening `index.html` directly from Finder won’t work: browsers block the scripts it loads from a `file://` page.)
+
+### After changing a project’s cover or screenshots
+
+Covers are pre-drawn into `assets/covers/` so the site loads fast. With the server above running, open
+http://localhost:5173/tools/covers.html in Chrome, Brave or Edge: it redraws every cover and saves them.
+If you forget, nothing breaks; the site simply draws any out-of-date cover itself on load.
 
 ## Publish (free, GitHub Pages)
 
@@ -66,6 +72,11 @@ git push
 ```
 
 GitHub rebuilds the site in about a minute. Browsers may keep the old version for up to 10 minutes; a hard refresh (⌘⇧R) shows the new one.
+
+## Speed
+
+- Covers are saved as images (see above), so nothing heavy is drawn while the page loads.
+- A service worker (`sw.js`) keeps images, fonts and Three.js on the visitor’s device, so repeat visits open almost instantly; pages and scripts still come fresh from the network. It is switched off on `localhost`, so your local edits always show. If you ever need everyone to drop their cached files, change `VERSION` in `sw.js`.
 
 ## Accessibility
 

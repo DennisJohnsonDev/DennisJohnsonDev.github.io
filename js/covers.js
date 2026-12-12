@@ -357,3 +357,26 @@ export async function composeCover(project, scale = 1, { withLabel = true } = {}
   if (withLabel) label(ctx, project.name, w, h);
   return canvas;
 }
+
+/* ---------- pre-drawn covers ----------
+   tools/covers.html saves every cover as an image in assets/covers/ and writes
+   js/covers-manifest.js with a key per cover. The site uses a saved image only while its
+   key still matches the project's settings; otherwise it draws that cover itself. */
+
+export const COVER_VERSION = 4; // bump when the drawing code above changes
+
+export function coverKey(project, variant) {
+  const str = JSON.stringify([COVER_VERSION, variant, project.name, project.shape, project.cover]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+
+// 'spiral': the labelled print in its own shape · 'wide': the 4:3 cover for the grid and prints
+export function drawCoverVariant(project, variant) {
+  return variant === 'wide'
+    ? composeCover({ ...project, shape: 'wide' }, 1, { withLabel: false })
+    : composeCover(project, 0.75);
+}
+
+export const coverFile = (id, variant) => `assets/covers/${id}${variant === 'wide' ? '-wide' : ''}.webp`;

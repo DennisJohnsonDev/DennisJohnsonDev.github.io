@@ -17,6 +17,13 @@
   <link rel="preload" href="fonts/MonaSans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <!-- fetch every script in parallel instead of one after another -->
+  <link rel="modulepreload" href="js/content.js">
+  <link rel="modulepreload" href="js/covers.js">
+  <link rel="modulepreload" href="js/liquid.js">
+  <link rel="modulepreload" href="js/scene.js">
+  <link rel="modulepreload" href="vendor/three.module.min.js">
+  <link rel="preload" href="assets/img/dennis-hero.webp" as="image" fetchpriority="low">
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -26,7 +33,6 @@
     <div class="loader__top"><span>Dennis Johnson</span><span>Software Engineer — Flutter</span></div>
     <div class="loader__stage">
       <div class="loader__drop"></div>
-      <div class="loader__deck" id="loaderDeck"></div>
     </div>
     <div class="loader__bottom">
       <p class="loader__status" id="loaderStatus">Setting the type</p>

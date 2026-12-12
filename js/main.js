@@ -1,5 +1,5 @@
 import { site } from './content.js';
-import { composeCover, shotSrc } from './covers.js';
+import { shotSrc, loadImage, drawCoverVariant, coverKey, coverFile } from './covers.js';
 import { Liquid } from './liquid.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -262,7 +262,7 @@ function wireProject() {
   d.addEventListener('cancel', (e) => { e.preventDefault(); closeProject(); });
   d.addEventListener('click', (e) => { if (e.target === d) closeProject(); });
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a.card__link, a.feature__link');
+    const a = e.target.closest?.('a.card__link, a.feature__link');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     const img = a.closest('.card')?.querySelector('.card__frame img') || a.closest('.feature')?.querySelector('.feature__cover');
@@ -299,7 +299,7 @@ function wireHeader() {
   });
 
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[href^="#"]:not(.card__link):not(.feature__link)');
+    const a = e.target.closest?.('a[href^="#"]:not(.card__link):not(.feature__link)');
     if (!a || a.id === 'pNextBig') return;
     const id = a.getAttribute('href').slice(1);
     if (!id || id.startsWith('/')) return;
@@ -399,45 +399,42 @@ const plateScrollY = (i) => J.start + J.lenA + J.lenB + J.lenP * (i + 0.5);
 /* ───────── the loader: covers are printed into a little helix while a drop of ink grows ───────── */
 function makeLoader() {
   const el = $('#loader');
-  const deck = $('#loaderDeck');
   const countEl = $('#loaderCount');
   const statusEl = $('#loaderStatus');
   const t0 = performance.now();
-  let target = 0, shown = 0, stop = false;
-  const tick = (now) => {
-    shown += (target - shown) * (motion ? 0.09 : 1);
+  // a returning visitor (same session) gets a shorter hold
+  let seen = false;
+  try { seen = sessionStorage.getItem('dj-seen') === '1'; sessionStorage.setItem('dj-seen', '1'); } catch (e) { /* private mode */ }
+  let target = 0, shown = 0, stop = false, lastPct = -1;
+  const tick = () => {
+    shown += (target - shown) * (motion ? 0.12 : 1);
     if (target - shown < 0.004) shown = target;
-    el.style.setProperty('--p', shown.toFixed(4));
-    el.style.setProperty('--spin', `${(shown * 200 + (motion ? (now - t0) * 0.03 : 0)).toFixed(2)}deg`);
-    countEl.textContent = String(Math.round(shown * 100)).padStart(2, '0');
+    el.style.setProperty('--ps', shown.toFixed(3)); // the drop: a transform only, cheap every frame
+    const pct = Math.round(shown * 100);
+    if (pct !== lastPct) { // the type only changes when the number does
+      lastPct = pct;
+      countEl.textContent = String(pct).padStart(2, '0');
+      el.style.setProperty('--pq', (pct / 100).toFixed(2));
+    }
     if (!stop) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   el.addEventListener('animationend', (e) => { if (e.target === el) { stop = true; el.hidden = true; } });
   return {
     progress(v, status) { target = Math.max(target, v); if (status) statusEl.textContent = status; },
-    print(canvas, i, n) {
-      const card = h('div', { class: 'loader__card', style: `--i:${i};--n:${n}` });
-      const thumb = document.createElement('canvas');
-      thumb.width = 260;
-      thumb.height = Math.round(260 * canvas.height / canvas.width);
-      thumb.getContext('2d').drawImage(canvas, 0, 0, thumb.width, thumb.height);
-      card.append(thumb);
-      deck.append(card);
-    },
-    // hold long enough for the prints to land, and let the counter reach 100
+    // hold just long enough for the reveal to feel intentional, and let the counter reach 100
     async finish() {
       target = 1;
       statusEl.textContent = 'Ready';
-      const rest = (motion ? 1500 : 0) - (performance.now() - t0);
+      const rest = (motion ? (seen ? 250 : 900) : 0) - (performance.now() - t0);
       if (rest > 0) await new Promise((r) => setTimeout(r, rest));
-      // give the counter a moment to roll up, but never wait on animation frames (paused in background tabs)
       await Promise.race([
         new Promise((r) => { const chk = () => (shown >= 1 ? r() : setTimeout(chk, 40)); chk(); }),
-        new Promise((r) => setTimeout(r, motion ? 900 : 0)),
+        new Promise((r) => setTimeout(r, motion ? 500 : 0)),
       ]);
       shown = target = 1;
-      el.style.setProperty('--p', '1');
+      el.style.setProperty('--ps', '1');
+      el.style.setProperty('--pq', '1');
       countEl.textContent = '100';
     },
   };
@@ -459,22 +456,29 @@ async function start() {
     ]);
   } catch (e) { /* fonts are optional */ }
 
-  loader.progress(0.1);
-  const small = Math.min(innerWidth, innerHeight) < 700;
-  const covers = [];
-  const wideCovers = [];
-  for (let k = 0; k < N; k++) {
-    const [c, w] = await Promise.all([
-      composeCover(P[k], small ? 0.62 : 1),
-      composeCover({ ...P[k], shape: 'wide' }, small ? 0.62 : 1, { withLabel: false }),
-    ]);
-    covers.push(c);
-    wideCovers.push(w);
-    loader.print(covers[k], k, N);
-    loader.progress(0.1 + ((k + 1) / N) * 0.8, `Printing ${pad(k + 1)} / ${pad(N)} · ${P[k].name}`);
-  }
-  const toURL = (c) => new Promise((r) => c.toBlob((b) => r(b ? URL.createObjectURL(b) : c.toDataURL('image/jpeg', 0.86)), 'image/jpeg', 0.86));
-  (await Promise.all(wideCovers.map(toURL))).forEach((u, k) => { coverURLs[k] = u; });
+  loader.progress(0.12, 'Loading work');
+  let manifest = null;
+  try { manifest = (await import('./covers-manifest.js')).default; } catch (e) { /* no saved covers yet */ }
+  const coverFor = async (p, variant) => {
+    const key = coverKey(p, variant);
+    if (manifest && manifest[`${p.id}:${variant}`] === key) {
+      const img = await loadImage(`${coverFile(p.id, variant)}?v=${key}`);
+      if (img) return { image: img, url: img.src };
+    }
+    const canvas = await drawCoverVariant(p, variant);
+    const url = await new Promise((r) => canvas.toBlob((b) => r(b ? URL.createObjectURL(b) : canvas.toDataURL('image/jpeg', 0.86)), 'image/jpeg', 0.86));
+    return { image: canvas, url };
+  };
+  let done = 0;
+  const loaded = await Promise.all(P.map(async (p) => {
+    const [spiral, wide] = await Promise.all([coverFor(p, 'spiral'), coverFor(p, 'wide')]);
+    done++;
+    loader.progress(0.12 + (done / N) * 0.78, `Loading ${pad(done)} / ${pad(N)}`);
+    return { spiral, wide };
+  }));
+  const covers = loaded.map((x) => x.spiral.image);
+  const wideCovers = loaded.map((x) => x.wide.image);
+  loaded.forEach((x, k) => { coverURLs[k] = x.wide.url; });
   buildFeatures();
   buildWork();
   wireReveal();
@@ -487,7 +491,7 @@ async function start() {
     const { createScene } = await import('./scene.js');
     scene = createScene($('#gl'), { reduced: !motion, mobile: !finePointer });
     scene.setCovers(covers, P.map((p) => p.shape));
-    scene.setPortrait(site.about.photo.src);
+    scene.setPortrait(site.about.heroPhoto || site.about.photo.src);
     scene.setFeatured(F.map(({ p, k }) => ({ k, canvas: wideCovers[k], name: p.name })), site.featuredLabel || ['Selected', 'work']);
   } catch (err) {
     console.warn('WebGL unavailable, using the flat layout.', err);
@@ -507,6 +511,11 @@ async function start() {
   // once the greeting and headline have landed, drop their animations so the text blends cleanly again
   setTimeout(() => root.classList.add('is-settled'), 3100);
   route();
+
+  if ('serviceWorker' in navigator && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+    const register = () => setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => {}), 1500);
+    if (document.readyState === 'complete') register(); else addEventListener('load', register);
+  }
 
   // keyboard: focusing a featured project flies the camera to it
   $('#featureList').addEventListener('focusin', (e) => {
@@ -531,7 +540,7 @@ async function start() {
       pickPending = true;
       pickX = e.clientX;
       pickY = e.clientY;
-      pickBlocked = !!e.target.closest(blockers);
+      pickBlocked = !(e.target instanceof Element) || !!e.target.closest(blockers);
     } else if (e.buttons || e.pressure > 0) {
       liquid.pointer(e.clientX, e.clientY, clock);
     }
@@ -539,7 +548,7 @@ async function start() {
   addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') liquid.release(); }, { passive: true });
   addEventListener('scroll', () => liquid.poke(clock), { passive: true });
   addEventListener('click', (e) => {
-    if (!scene || !canPick || e.target.closest(blockers)) return;
+    if (!scene || !canPick || !(e.target instanceof Element) || e.target.closest(blockers)) return;
     const k = scene.pick(e.clientX, e.clientY);
     if (k >= 0) showProject(k, { push: true });
   });

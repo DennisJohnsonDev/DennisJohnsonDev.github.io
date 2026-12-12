@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <title>Cover builder</title>
+  <style>
+    @font-face { font-family: 'Mona Sans'; src: url('fonts/MonaSans-latin.woff2') format('woff2'); font-weight: 200 900; font-stretch: 75% 125%; }
+    body { font: 16px/1.5 'Mona Sans', system-ui, sans-serif; margin: 0; padding: 32px; background: #ECEDEF; color: #0A0A0B; }
+    h1 { margin: 0 0 6px; }
+    #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 24px; }
+    #grid img { width: 100%; display: block; border: 4px solid #F8F8F6; }
+  </style>
+</head>
+<body>
+  <h1>Cover builder</h1>
+  <p>Redraws every project cover from <code>js/content.js</code> and saves them for fast loading.
+    Run it with <code>python3 tools/serve.py</code>, open this page, then commit and push.</p>
+  <p id="status">Drawing…</p>
+  <div id="grid"></div>
+  <script type="module">
+    import { site } from '../js/content.js';
+    import { drawCoverVariant, coverKey, coverFile } from '../js/covers.js';
+    const status = document.getElementById('status');
+    const grid = document.getElementById('grid');
+    await document.fonts.load('600 100px "Mona Sans"');
+    const manifest = {};
+    let n = 0;
+    try {
+      for (const p of site.projects) {
+        for (const v of ['spiral', 'wide']) {
+          const canvas = await drawCoverVariant(p, v);
+          const blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.86));
+          if (!blob || blob.type !== 'image/webp') throw new Error('This browser cannot save WebP. Use Chrome, Brave or Edge.');
+          const file = coverFile(p.id, v);
+          const res = await fetch(`/__save?file=${encodeURIComponent(file)}`, { method: 'POST', body: blob });
+          if (!res.ok) throw new Error('Saving failed. Start the site with: python3 tools/serve.py');
+          manifest[`${p.id}:${v}`] = coverKey(p, v);
+          const img = new Image();
+          img.src = URL.createObjectURL(blob);
+          grid.append(img);
+          status.textContent = `Saved ${++n} covers…`;
+        }
+      }
+      const js = `// Written by tools/covers.html. Each key says which saved cover in assets/covers/ still\n// matches js/content.js; a cover whose key no longer matches is drawn live instead.\nexport default ${JSON.stringify(manifest, null, 2)};\n`;
+      const res = await fetch('/__save?file=js/covers-manifest.js', { method: 'POST', body: js });
+      if (!res.ok) throw new Error('Saving the manifest failed.');
+      status.textContent = `Done: ${n} covers saved. Commit and push to publish them.`;
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  </script>
+</body>
+</html>

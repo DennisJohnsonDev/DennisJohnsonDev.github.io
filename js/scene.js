@@ -1,0 +1,624 @@
+/*
+ * One canvas: paper + liquid background, the spiral of covers with
+ * their shadows, the name the cards pass through, the dark room's
+ * liquid edge, and the folding cards over a mirror floor.
+ */
+import * as THREE from 'three';
+import { LIQUID_POINTS } from './liquid.js';
+
+THREE.ColorManagement.enabled = false;
+
+const N_LIQ = LIQUID_POINTS;
+
+/* ---------- shared GLSL ---------- */
+
+const MASK = /* glsl */ `
+uniform vec2 uRes;
+uniform float uDpr;
+uniform float uTime;
+uniform vec4 uInkA; // top, bottom, amp, active   (css px, y down)
+uniform vec4 uInkB; // top, -, amp, active
+float waveEdge(float x, float top, float amp, float t) {
+  return top + amp * (0.55 * sin(x * 0.0062 + t * 1.7) + 0.3 * sin(x * 0.0147 - t * 2.3) + 0.15 * sin(x * 0.031 + t * 3.1));
+}
+vec2 cssCoord() { return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr; }
+float inkMask(vec2 c, float aa) {
+  float m = 0.0;
+  if (uInkA.w > 0.5) {
+    float e = waveEdge(c.x, uInkA.x, uInkA.z, uTime);
+    m = max(m, smoothstep(e - aa, e + aa, c.y) * (1.0 - smoothstep(uInkA.y - aa, uInkA.y + aa, c.y)));
+  }
+  if (uInkB.w > 0.5) {
+    float e = waveEdge(c.x, uInkB.x, uInkB.z, uTime + 2.7);
+    m = max(m, smoothstep(e - aa, e + aa, c.y));
+  }
+  return m;
+}
+`;
+
+const BG_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const BG_FRAG = /* glsl */ `
+precision highp float;
+${MASK}
+uniform vec3 uPaper;
+uniform vec3 uPaperDark;
+uniform vec3 uInk;
+uniform float uNeg;
+uniform vec2 uPts[${N_LIQ}];
+uniform float uRad[${N_LIQ}];
+uniform vec4 uBox;
+uniform float uLiquid;
+uniform float uFloor;
+varying vec2 vUv;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+float sdSeg(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
+  return length(pa - ba * h) - mix(ra, rb, h);
+}
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+float liquid(vec2 p) {
+  float d = 1e4;
+  for (int i = 0; i < ${N_LIQ - 1}; i++) d = smin(d, sdSeg(p, uPts[i], uPts[i + 1], uRad[i], uRad[i + 1]), 16.0);
+  d += sin(p.x * 0.043 + uTime * 1.3) * sin(p.y * 0.05 - uTime * 1.1) * 1.8;
+  return d;
+}
+
+vec3 paperColor(vec2 c) {
+  vec2 q = c / uRes * uDpr;                  // 0..1, y down
+  float l = 1.0 - clamp(length((q - vec2(-0.05, -0.12)) * vec2(uRes.x / uRes.y, 1.0)) * 0.55, 0.0, 1.0);
+  vec3 col = mix(uPaperDark, uPaper, smoothstep(0.05, 0.95, l));
+  col += (hash(floor(gl_FragCoord.xy)) - 0.5) * 0.016;
+  return col;
+}
+vec3 inkColor(vec2 c) {
+  vec2 q = c / uRes * uDpr;
+  vec3 col = uInk + vec3(0.03) * smoothstep(0.9, 0.0, length((q - vec2(0.5, -0.2)) * vec2(uRes.x / uRes.y, 1.0)));
+  if (uFloor > 0.0) {
+    float below = c.y - uFloor;
+    col += vec3(0.05) * exp(-abs(below) / 3.0) * step(0.0, below + 3.0);     // the horizon line
+    col += vec3(0.022) * step(0.0, below) * exp(-below / 260.0);              // the mirror floor
+  }
+  col += (hash(floor(gl_FragCoord.xy) + 7.0) - 0.5) * 0.012;
+  return col;
+}
+
+void main() {
+  vec2 c = cssCoord();
+  float dark = max(inkMask(c, 0.8), uNeg);
+  vec3 col = mix(paperColor(c), inkColor(c), dark);
+
+  if (uLiquid > 0.001 && c.x > uBox.x && c.x < uBox.z && c.y > uBox.y && c.y < uBox.w) {
+    // soft shadow on the paper, to the lower right
+    float ds = liquid(c - vec2(13.0, 17.0));
+    col *= 1.0 - (1.0 - dark) * 0.17 * uLiquid * (1.0 - smoothstep(-12.0, 30.0, ds));
+
+    float d = liquid(c);
+    if (d < 2.0) {
+      float e = 1.2;
+      vec2 g = vec2(liquid(c + vec2(e, 0.0)) - liquid(c - vec2(e, 0.0)),
+                    liquid(c + vec2(0.0, e)) - liquid(c - vec2(0.0, e))) / (2.0 * e);
+      float R = 24.0;
+      float t = clamp(-d / R, 0.0, 1.0);
+      float z = sqrt(max(1.0 - (1.0 - t) * (1.0 - t), 0.0));
+      float slope = (1.0 - t) / max(z, 0.06);
+      vec3 n = normalize(vec3(g.x * slope, -g.y * slope, 1.0));
+      vec3 V = vec3(0.0, 0.0, 1.0);
+      vec3 Rv = reflect(-V, n);
+      vec3 L = normalize(vec3(-0.55, 0.65, 0.55));
+      float softbox = smoothstep(0.80, 0.97, dot(Rv, normalize(vec3(-0.42, 0.55, 0.72))));
+      float strip = smoothstep(0.93, 0.995, dot(Rv, normalize(vec3(0.62, 0.2, 0.76)))) * 0.35;
+      float rim = smoothstep(0.55, 1.0, dot(Rv, normalize(vec3(0.6, -0.55, 0.5)))) * 0.22;
+      float fres = pow(1.0 - max(n.z, 0.0), 3.0);
+      float spec = pow(max(dot(Rv, L), 0.0), 140.0);
+
+      vec3 black = vec3(0.014) + vec3(0.95) * softbox + vec3(0.8) * strip + vec3(0.6) * rim + fres * 0.07 + spec * 1.2;
+      float diff = dot(n, L) * 0.5 + 0.5;
+      vec3 white = vec3(0.80) + vec3(0.17) * diff - fres * 0.32 + softbox * 0.18 + spec * 0.5;
+      vec3 lc = mix(black, clamp(white, 0.0, 1.0), dark);
+      float a = (1.0 - smoothstep(-0.9, 0.9, d)) * uLiquid;
+      col = mix(col, lc, a);
+    }
+  }
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+const CARD_VERT = /* glsl */ `
+uniform vec2 uSize;
+uniform float uBend;
+varying vec2 vUv;
+varying vec3 vN;
+varying vec3 vView;
+varying float vWorldY;
+void main() {
+  float X = position.x * uSize.x;
+  vec3 p = vec3(position.xy, -uBend * X * X);
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vWorldY = wp.y;
+  vec4 mv = viewMatrix * wp;
+  vView = mv.xyz;
+  vN = normalize(normalMatrix * vec3(2.0 * uBend * X * uSize.x, 0.0, 1.0));
+  vUv = uv;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const CARD_FRAG = /* glsl */ `
+precision highp float;
+${MASK}
+uniform sampler2D uTex;
+uniform vec2 uSize;
+uniform float uMaskMode;
+uniform float uOpacity;
+uniform vec3 uFogColor;
+uniform vec2 uFog;
+uniform float uFogAmt;
+uniform float uReflect;
+uniform float uFloorY;
+uniform float uHover;
+uniform vec3 uBack;
+varying vec2 vUv;
+varying vec3 vN;
+varying vec3 vView;
+varying float vWorldY;
+void main() {
+  if (uMaskMode > 0.5) {
+    float m = inkMask(cssCoord(), 0.5);
+    if (uMaskMode < 1.5 && m > 0.5) discard;
+    if (uMaskMode > 1.5 && m < 0.5) discard;
+  }
+  vec3 n = normalize(vN);
+  if (!gl_FrontFacing) n = -n;
+  vec3 V = normalize(-vView);
+  vec3 L = normalize(vec3(-0.55, 0.7, 0.6));
+  float ndl = max(dot(n, L), 0.0);
+
+  float bw = 0.03 * min(uSize.x, uSize.y);
+  vec2 q = vUv * uSize;
+  float inner = step(bw, q.x) * step(bw, q.y) * step(q.x, uSize.x - bw) * step(q.y, uSize.y - bw);
+  vec3 col;
+  if (gl_FrontFacing) {
+    vec3 tex = texture2D(uTex, (q - bw) / (uSize - 2.0 * bw)).rgb;
+    col = mix(vec3(0.972, 0.97, 0.962), tex, inner);
+  } else {
+    // the back of the print: paper, with the picture faintly showing through
+    vec2 bq = vec2(uSize.x - q.x, q.y);
+    vec3 tex = texture2D(uTex, (bq - bw) / (uSize - 2.0 * bw)).rgb;
+    float g = dot(tex, vec3(0.299, 0.587, 0.114));
+    col = mix(uBack, vec3(g * 0.9 + 0.1), 0.13 * inner);
+  }
+  col *= 0.80 + 0.30 * ndl;
+  vec3 H = normalize(L + V);
+  col += pow(max(dot(n, H), 0.0), 36.0) * 0.09;
+  col += uHover * 0.05;
+  float f = clamp((-vView.z - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
+  col = mix(col, uFogColor, f * uFogAmt);
+  float a = uOpacity;
+  if (uReflect > 0.5) a *= 0.26 * (1.0 - smoothstep(0.0, 1.5, uFloorY - vWorldY));
+  gl_FragColor = vec4(col, a);
+}
+`;
+
+const QUAD_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;
+
+const SHADOW_FRAG = /* glsl */ `
+precision highp float;
+${MASK}
+uniform vec2 uSize;
+uniform float uSoft;
+uniform float uOpacity;
+varying vec2 vUv;
+float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+void main() {
+  if (inkMask(cssCoord(), 0.5) > 0.5) discard;
+  vec2 p = (vUv - 0.5) * uSize;
+  float d = sdBox(p, uSize * 0.5 - vec2(uSoft));
+  float a = (1.0 - smoothstep(-uSoft, uSoft, d)) * uOpacity;
+  gl_FragColor = vec4(0.09, 0.1, 0.13, a);
+}
+`;
+
+const NAME_FRAG = /* glsl */ `
+precision highp float;
+${MASK}
+uniform sampler2D uTex;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uMaskMode;
+uniform float uClip;
+varying vec2 vUv;
+void main() {
+  if (vUv.y > uClip) discard;
+  if (uMaskMode > 0.5 && inkMask(cssCoord(), 0.5) > 0.5) discard;
+  float a = texture2D(uTex, vUv).a * uOpacity;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(uColor, a);
+}
+`;
+
+/* ---------- scene ---------- */
+
+export function createScene(canvas, { reduced, mobile }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.setClearColor(0xecedef, 1);
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 120);
+
+  const shared = {
+    uRes: { value: new THREE.Vector2(1, 1) },
+    uDpr: { value: 1 },
+    uTime: { value: 0 },
+    uInkA: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uInkB: { value: new THREE.Vector4(0, 0, 0, 0) },
+  };
+
+  // background: paper, ink, liquid
+  const liquidPts = [];
+  for (let i = 0; i < N_LIQ; i++) liquidPts.push(new THREE.Vector2());
+  const bgMat = new THREE.ShaderMaterial({
+    vertexShader: BG_VERT,
+    fragmentShader: BG_FRAG,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      ...shared,
+      uPaper: { value: new THREE.Color('#F3F4F5') },
+      uPaperDark: { value: new THREE.Color('#D9DBDE') },
+      uInk: { value: new THREE.Color('#0A0A0B') },
+      uNeg: { value: 0 },
+      uPts: { value: liquidPts },
+      uRad: { value: new Float32Array(N_LIQ) },
+      uBox: { value: new THREE.Vector4() },
+      uLiquid: { value: 1 },
+      uFloor: { value: -1 },
+    },
+  });
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
+  bg.frustumCulled = false;
+  bg.renderOrder = -10;
+  scene.add(bg);
+
+  const planeGeo = new THREE.PlaneGeometry(1, 1, 24, 1);
+  const quadGeo = new THREE.PlaneGeometry(1, 1);
+  let textures = [];
+  let shapes = [];
+
+  function cardMaterial(maskMode, reflect = false) {
+    return new THREE.ShaderMaterial({
+      vertexShader: CARD_VERT,
+      fragmentShader: CARD_FRAG,
+      side: THREE.DoubleSide,
+      transparent: reflect,
+      depthWrite: !reflect,
+      uniforms: {
+        ...shared,
+        uTex: { value: null },
+        uSize: { value: new THREE.Vector2(1, 1) },
+        uBend: { value: 0.12 },
+        uMaskMode: { value: maskMode },
+        uOpacity: { value: 1 },
+        uFogColor: { value: new THREE.Color('#E6E7EA') },
+        uFog: { value: new THREE.Vector2(10, 16) },
+        uFogAmt: { value: 0.38 },
+        uReflect: { value: reflect ? 1 : 0 },
+        uFloorY: { value: -1.6 },
+        uHover: { value: 0 },
+        uBack: { value: new THREE.Color(0.915, 0.918, 0.922) },
+      },
+    });
+  }
+
+  // spiral pool
+  const POOL = mobile ? 20 : 18;
+  const spiral = [];
+  const shadows = [];
+  for (let s = 0; s < POOL; s++) {
+    const m = new THREE.Mesh(planeGeo, cardMaterial(1));
+    m.renderOrder = 2;
+    m.userData.project = -1;
+    scene.add(m);
+    spiral.push(m);
+    const sh = new THREE.Mesh(quadGeo, new THREE.ShaderMaterial({
+      vertexShader: QUAD_VERT,
+      fragmentShader: SHADOW_FRAG,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      uniforms: { ...shared, uSize: { value: new THREE.Vector2(1, 1) }, uSoft: { value: 0.1 }, uOpacity: { value: 0.2 } },
+    }));
+    sh.renderOrder = 0;
+    scene.add(sh);
+    shadows.push(sh);
+  }
+
+  // craft room: folding cards and their reflections
+  const CRAFT = 9;
+  const craft = [];
+  const craftRef = [];
+  for (let s = 0; s < CRAFT; s++) {
+    const m = new THREE.Mesh(planeGeo, cardMaterial(2));
+    m.renderOrder = 3;
+    m.material.uniforms.uFogAmt.value = 0.55;
+    m.material.uniforms.uFogColor.value = new THREE.Color('#0A0A0B');
+    m.material.uniforms.uBend.value = 0;
+    scene.add(m);
+    craft.push(m);
+    const r = new THREE.Mesh(planeGeo, cardMaterial(2, true));
+    r.renderOrder = 1;
+    r.material.uniforms.uFogAmt.value = 0.55;
+    r.material.uniforms.uFogColor.value = new THREE.Color('#0A0A0B');
+    r.material.uniforms.uBend.value = 0;
+    scene.add(r);
+    craftRef.push(r);
+  }
+
+  // the name
+  const nameMat = new THREE.ShaderMaterial({
+    vertexShader: QUAD_VERT,
+    fragmentShader: NAME_FRAG,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    uniforms: {
+      ...shared,
+      uTex: { value: null },
+      uColor: { value: new THREE.Color('#0B0B0C') },
+      uOpacity: { value: 1 },
+      uMaskMode: { value: 1 },
+      uClip: { value: 1 },
+    },
+  });
+  const nameMesh = new THREE.Mesh(quadGeo, nameMat);
+  nameMesh.renderOrder = 5;
+  scene.add(nameMesh);
+  let nameAspect = 4;
+  let nameLines = ['Dennis Johnson'];
+
+  /* ---- layout state ---- */
+  const L = { halfH: 3, halfW: 5, R: 2.35, pitch: 0.7, dTheta: (Math.PI * 2) / 4.7, wide: [1.9, 1.425], square: [1.5, 1.5], camZ: 12, worldPerPx: 0.01 };
+
+  function resize(w, h, dpr) {
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    shared.uRes.value.set(w * dpr, h * dpr);
+    shared.uDpr.value = dpr;
+    camera.aspect = w / h;
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const portrait = w / h < 0.9;
+    if (portrait) {
+      L.R = 1.5;
+      L.wide = [1.5, 1.125];
+      L.square = [1.2, 1.2];
+      L.pitch = 0.56;
+      const halfW = L.R + 0.62;
+      L.camZ = Math.max(halfW / (t * camera.aspect), 3.4 / t);
+    } else {
+      L.R = 2.35;
+      L.wide = [1.9, 1.425];
+      L.square = [1.5, 1.5];
+      L.pitch = 0.7;
+      const halfW = L.R + 1.0 + (w > 900 ? 1.5 : 0);
+      L.camZ = Math.max(3.25 / t, halfW / (t * camera.aspect));
+    }
+    camera.position.set(0, 0, L.camZ);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    L.halfH = L.camZ * t;
+    L.halfW = L.halfH * camera.aspect;
+    L.worldPerPx = (L.halfH * 2) / h;
+    L.portrait = portrait;
+    L.w = w; L.h = h;
+    for (const m of spiral) {
+      m.material.uniforms.uBend.value = 0.55 / (2 * L.R);
+      m.material.uniforms.uFog.value.set(L.camZ - L.R * 0.2, L.camZ + L.R * 1.1);
+    }
+    for (const m of [...craft, ...craftRef]) m.material.uniforms.uFog.value.set(L.camZ + 0.5, L.camZ + 5);
+    buildName(nameLines);
+  }
+
+  function buildName(lines) {
+    nameLines = lines;
+    if (!L.w) return;
+    const dpr = Math.min(2, shared.uDpr.value);
+    const pxW = L.w - (L.portrait ? 28 : 48);
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    const probe = 200;
+    ctx.font = `560 ${probe}px "Mona Sans"`;
+    const track = -0.045;
+    const widths = lines.map((s) => ctx.measureText(s).width + s.length * probe * track);
+    const size = Math.min(probe * pxW / Math.max(...widths), L.h * (L.portrait ? 0.15 : 0.3));
+    const lh = size * 0.86;
+    const W = Math.ceil(pxW * dpr), H = Math.ceil((lh * (lines.length - 1) + size * 0.98) * dpr);
+    c.width = W; c.height = H;
+    ctx.scale(dpr, dpr);
+    ctx.font = `560 ${size}px "Mona Sans"`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * track}px`;
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'alphabetic';
+    lines.forEach((s, i) => {
+      const lw = ctx.measureText(s).width;
+      const x = L.portrait ? 0 : (pxW - lw) / 2;
+      ctx.fillText(s, x, size * 0.76 + i * lh);
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    if (nameMat.uniforms.uTex.value) nameMat.uniforms.uTex.value.dispose();
+    nameMat.uniforms.uTex.value = tex;
+    nameAspect = W / H;
+    const ww = pxW * L.worldPerPx;
+    nameMesh.scale.set(ww, ww / nameAspect, 1);
+  }
+
+  function setCovers(canvases, projectShapes) {
+    textures = canvases.map((cv) => {
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = Math.min(8, maxAniso);
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      return t;
+    });
+    shapes = projectShapes;
+  }
+
+  const tmpV = new THREE.Vector3();
+  const mod = (a, n) => ((a % n) + n) % n;
+
+  function sizeOf(k) { return shapes[k] === 'square' ? L.square : L.wide; }
+
+  /* ---- per frame ---- */
+  function update(st) {
+    const n = textures.length;
+    shared.uTime.value = st.time;
+    shared.uInkA.value.set(st.inkA.top, st.inkA.bottom, st.inkA.amp, st.inkA.on ? 1 : 0);
+    shared.uInkB.value.set(st.inkB.top, 0, st.inkB.amp, st.inkB.on ? 1 : 0);
+    bgMat.uniforms.uNeg.value = st.negative ? 1 : 0;
+
+    // liquid
+    const lq = st.liquid;
+    for (let i = 0; i < N_LIQ; i++) liquidPts[i].set(lq.flat[i * 2], lq.flat[i * 2 + 1]);
+    bgMat.uniforms.uRad.value = lq.radii;
+    bgMat.uniforms.uBox.value.set(lq.box[0], lq.box[1], lq.box[2], lq.box[3]);
+    bgMat.uniforms.uLiquid.value = st.liquidAlpha;
+
+    // spiral
+    const showSpiral = st.spiralOn && n > 0;
+    const cx = st.spiralX * (L.portrait ? 0 : 1);
+    const cy = st.spiralY || 0;
+    const R = L.R * st.radius;
+    const base = Math.floor(st.p) - Math.floor(POOL / 2);
+    const fogColor = st.negative ? [0.04, 0.04, 0.045] : [0.9, 0.905, 0.915];
+    for (let s = 0; s < POOL; s++) {
+      const m = spiral[s], sh = shadows[s];
+      const j = base + s;
+      const rel = j - st.p;
+      const ang = rel * L.dTheta + st.spin;
+      const y = cy - rel * L.pitch;
+      const visible = showSpiral && Math.abs(y) < L.halfH + 1.4;
+      m.visible = visible;
+      sh.visible = visible && !st.negative;
+      if (!visible) { m.userData.project = -1; continue; }
+      const k = mod(j, n);
+      const [w, h] = sizeOf(k);
+      const x = cx + Math.sin(ang) * R;
+      const z = Math.cos(ang) * R;
+      m.position.set(x, y, z);
+      m.rotation.set(0, ang, 0);
+      m.scale.set(w, h, 1);
+      const u = m.material.uniforms;
+      u.uTex.value = textures[k];
+      u.uSize.value.set(w, h);
+      u.uMaskMode.value = st.negative ? 0 : 1;
+      u.uFogColor.value.setRGB(...fogColor);
+      if (st.negative) u.uBack.value.setRGB(0.2, 0.205, 0.215); else u.uBack.value.setRGB(0.915, 0.918, 0.922);
+      u.uHover.value += ((st.hover === k && rel > -0.6 && rel < 0.6 ? 1 : 0) - u.uHover.value) * 0.15;
+      m.userData.project = k;
+      m.userData.rel = rel;
+
+      // shadow on the wall behind
+      const wallZ = -R - 1.3;
+      const dz = z - wallZ;
+      sh.position.set(x + dz * 0.27, y - dz * 0.33, wallZ);
+      const soft = 0.06 + dz * 0.07;
+      const sw = w * Math.max(0.14, Math.abs(Math.cos(ang))) + soft * 2;
+      sh.scale.set(sw, h + soft * 2, 1);
+      sh.material.uniforms.uSize.value.set(sw, h + soft * 2);
+      sh.material.uniforms.uSoft.value = soft;
+      sh.material.uniforms.uOpacity.value = 0.26 * (1 - Math.min(0.7, dz / (2 * R + 3))) * st.shadowAlpha;
+    }
+
+    // name
+    nameMesh.visible = st.nameAlpha > 0.001;
+    if (nameMesh.visible) {
+      const nh = nameMesh.scale.y;
+      const bottomPx = L.portrait ? 18 : 14;
+      const y = -L.halfH + bottomPx * L.worldPerPx + nh / 2 - st.nameDrop * nh * 1.1;
+      nameMesh.position.set(0, y, 0);
+      nameMat.uniforms.uOpacity.value = st.nameAlpha;
+      nameMat.uniforms.uColor.value.set(st.negative ? '#EDEEF0' : '#0B0B0C');
+      nameMat.uniforms.uMaskMode.value = st.negative ? 0 : 1;
+      nameMat.uniforms.uClip.value = 1;
+    }
+
+    // craft room
+    const showCraft = st.craftOn && n > 0;
+    const floorY = L.portrait ? -1.9 : -1.45;
+    const spacing = L.portrait ? 1.6 : 2.2;
+    const cbase = Math.floor(st.craftQ) - Math.floor(CRAFT / 2);
+    for (let s = 0; s < CRAFT; s++) {
+      const m = craft[s], r = craftRef[s];
+      m.visible = r.visible = showCraft;
+      if (!showCraft) continue;
+      const j = cbase + s;
+      const rel = j - st.craftQ;
+      const k = mod(j + 3, n);
+      const [w0, h0] = sizeOf(k);
+      const w = w0 * 0.86, h = h0 * 0.86;
+      const x = rel * spacing;
+      const z = -1.2 - Math.abs(rel) * 0.35;
+      const ry = -Math.max(-1.25, Math.min(1.25, rel * 0.62));
+      m.position.set(x, floorY + h / 2 + 0.02, z);
+      m.rotation.set(0, ry, 0);
+      m.scale.set(w, h, 1);
+      r.position.set(x, floorY - h / 2 - 0.02, z);
+      r.rotation.set(0, ry, 0);
+      r.scale.set(w, -h, 1);
+      for (const mm of [m, r]) {
+        const u = mm.material.uniforms;
+        u.uTex.value = textures[k];
+        u.uSize.value.set(w, h);
+        u.uFloorY.value = floorY;
+      }
+    }
+    if (showCraft) {
+      tmpV.set(0, floorY, -1.2).project(camera);
+      bgMat.uniforms.uFloor.value = (1 - (tmpV.y * 0.5 + 0.5)) * L.h;
+    } else {
+      bgMat.uniforms.uFloor.value = -1;
+    }
+  }
+
+  function render() { renderer.render(scene, camera); }
+
+  // which card is under the pointer (front-facing, nearest)
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function pick(x, y) {
+    ndc.set((x / L.w) * 2 - 1, -(y / L.h) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(spiral.filter((m) => m.visible), false);
+    for (const h of hits) {
+      const m = h.object;
+      const toCam = tmpV.copy(camera.position).sub(h.point);
+      const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion);
+      if (normal.dot(toCam) > 0) return m.userData.project;
+    }
+    return -1;
+  }
+
+  // screen x of the spiral's front card (for layout hints)
+  function frontScreen() {
+    const m = spiral.find((mm) => mm.visible && Math.abs(mm.userData.rel) < 0.5);
+    if (!m) return null;
+    tmpV.copy(m.position).project(camera);
+    return { x: (tmpV.x * 0.5 + 0.5) * L.w, y: (1 - (tmpV.y * 0.5 + 0.5)) * L.h };
+  }
+
+  return { renderer, resize, update, render, setCovers, buildName, pick, frontScreen, layout: L };
+}

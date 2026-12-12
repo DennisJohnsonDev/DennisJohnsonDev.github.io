@@ -48,7 +48,7 @@ const coverURLs = [];
 function buildStatic() {
   const fullName = `${site.name.first} ${site.name.last}`;
   $('#heroEyebrow').textContent = `${fullName} · ${site.role}`;
-  $('#heroTitle').textContent = site.headline;
+  $('#heroTitle').append(h('span', { class: 'sr-only' }, `${fullName}, ${site.role.replace(' — ', ', ')}. `), site.headline);
   $('#heroLead').textContent = site.lead;
   $('#heroFacts').append(...site.facts.map((f) => h('div', {}, h('dt', {}, f.value), h('dd', {}, f.label))));
 
@@ -117,7 +117,7 @@ function buildWork() {
   const grid = $('#grid');
   P.forEach((p, k) => {
     grid.append(h('li', { class: `card reveal${k === 0 ? ' card--feature' : ''}`, 'data-group': p.group || '' },
-      h('div', { class: 'card__media' }, h('img', { src: coverURLs[k], alt: '', width: p.shape === 'square' ? 820 : 1024, height: p.shape === 'square' ? 820 : 768, decoding: 'async' })),
+      h('div', { class: 'card__media' }, h('span', { class: 'card__frame' }, h('img', { src: coverURLs[k], alt: '', width: 1024, height: 768, decoding: 'async' }))),
       h('div', { class: 'card__body' },
         h('p', { class: 'card__meta' }, `${p.type} · ${p.year}`),
         h('h3', { class: 'card__title' }, h('a', { class: 'card__link', href: `#/work/${p.id}`, 'data-k': k }, p.name)),
@@ -160,7 +160,31 @@ function fillProject(k) {
   document.title = `${p.name} — Dennis Johnson`;
 }
 
-function showProject(k, { push = false, replace = false } = {}) {
+// the cover flies from its card into the case study
+function flyCover(fromImg) {
+  const d = dlg();
+  const to = $('#pCover');
+  const a = fromImg.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const ghost = fromImg.cloneNode();
+  ghost.className = 'fly';
+  Object.assign(ghost.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+  d.append(ghost);
+  to.style.opacity = '0';
+  d.classList.add('is-flying');
+  const sx = a.width / b.width, sy = a.height / b.height;
+  ghost.animate([
+    { transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${sx}, ${sy})` },
+    { transform: 'none' },
+  ], { duration: 720, easing: 'cubic-bezier(0.2, 0.75, 0.1, 1)' }).finished.finally(() => {
+    to.style.opacity = '';
+    ghost.parentNode && ghost.parentNode.removeChild(ghost);
+    d.classList.remove('is-flying');
+  });
+}
+
+function showProject(k, { push = false, replace = false, from = null } = {}) {
   if (k < 0 || k >= N) return;
   fillProject(k);
   const url = `#/work/${P[k].id}`;
@@ -173,6 +197,7 @@ function showProject(k, { push = false, replace = false } = {}) {
   }
   d.querySelector('.project__scroll').scrollTop = 0;
   $('#pBack').focus({ preventScroll: true });
+  if (from && motion) flyCover(from);
 }
 
 function hideProject() {
@@ -218,7 +243,8 @@ function wireProject() {
     const a = e.target.closest('a.card__link');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    showProject(+a.dataset.k, { push: true });
+    const img = a.closest('.card')?.querySelector('.card__frame img');
+    showProject(+a.dataset.k, { push: true, from: img });
   });
   addEventListener('hashchange', route);
 }
@@ -276,7 +302,7 @@ function wireReveal() {
   const io = new IntersectionObserver((ents) => ents.forEach((en) => {
     if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
   }), { rootMargin: '0px 0px -6% 0px' });
-  $$('.reveal').forEach((e) => io.observe(e));
+  $$('.reveal, .rise').forEach((e) => io.observe(e));
 }
 
 // work cards lean towards the pointer
@@ -371,12 +397,18 @@ async function start() {
 
   /* size */
   const dprCap = () => Math.min(devicePixelRatio || 1, finePointer ? 1.75 : 1.5);
-  const nameLines = () => (innerWidth / innerHeight < 0.9 ? [site.name.first, site.name.last] : [`${site.name.first} ${site.name.last}`]);
+  const nameLines = () => (innerWidth < 700 ? [site.name.first, site.name.last] : [`${site.name.first} ${site.name.last}`]);
   let VW = innerWidth, VH = innerHeight;
+  const slots = [$('#heroName'), $('#contactName')];
+  const fitName = () => {
+    const wpx = slots[0].clientWidth;
+    const hpx = scene.buildName(nameLines(), wpx);
+    slots.forEach((sl) => { sl.style.height = `${Math.round(hpx)}px`; });
+  };
   const sizeAll = () => {
     VW = innerWidth; VH = innerHeight;
     scene.resize(VW, VH, dprCap());
-    scene.buildName(nameLines());
+    fitName();
     liquid.resize();
   };
   sizeAll();
@@ -385,7 +417,7 @@ async function start() {
     clearTimeout(rt);
     rt = setTimeout(() => { if (innerWidth !== VW || Math.abs(innerHeight - VH) > 140) sizeAll(); }, 150);
   });
-  document.fonts?.ready.then(() => scene.buildName(nameLines()));
+  document.fonts?.ready.then(fitName);
 
   /* the loop: the canvas only draws while the hero or the contact screen shows through */
   const hero = $('#top');
@@ -402,6 +434,15 @@ async function start() {
   const t0 = performance.now();
   let last = t0;
   let drift = 0;
+  let sm = scrollY;
+  let lean = 0;
+  const heroStage = $('#heroStage'), contactStage = $('#contactStage');
+  const heroSlot = $('#heroName'), contactSlot = $('#contactName');
+  const liveCovers = new Set();
+  const coverIO = new IntersectionObserver((ents) => ents.forEach((en) => {
+    if (en.isIntersecting) liveCovers.add(en.target); else liveCovers.delete(en.target);
+  }));
+  $$('.card__frame img').forEach((i) => coverIO.observe(i));
   let lastActive = '';
 
   function frame(now) {
@@ -429,6 +470,20 @@ async function start() {
       });
     }
 
+    // a smoothed scroll drives the spiral; its speed leans the cards into the motion
+    const prevSm = sm;
+    sm += (scrollY - sm) * (1 - Math.exp(-dt * 7));
+    const vel = (sm - prevSm) / Math.max(dt, 1e-3);
+    lean += ((motion ? clamp(vel * 0.00022, -0.3, 0.3) : 0) - lean) * (1 - Math.exp(-dt * 6));
+
+    // work covers drift inside their prints as they pass
+    if (motion) {
+      for (const img of liveCovers) {
+        const r = img.parentElement.getBoundingClientRect();
+        img.style.setProperty('--py', `${(((r.top + r.height / 2) - VH / 2) / VH * -18).toFixed(1)}px`);
+      }
+    }
+
     const hr = hero.getBoundingClientRect();
     const cr = contact.getBoundingClientRect();
     const heroOn = hr.bottom > 0;
@@ -438,21 +493,38 @@ async function start() {
 
     const intro = introStart == null ? 0 : motion ? easeOut((now - introStart) / 2400) : 1;
     if (motion) drift += dt * 0.05;
-    const sx = VW > 1000 ? 2.5 : VW > 760 ? 1.2 : 0;
+    const inContact = contactOn && !heroOn;
 
-    if (contactOn && !heroOn) {
+    // the spiral lives inside its stage, so it never crosses the text column
+    const L = scene.layout;
+    const stage = (inContact ? contactStage : heroStage).getBoundingClientRect();
+    const slot = (inContact ? contactSlot : heroSlot).getBoundingClientRect();
+    const wpp = L.worldPerPx;
+    const half1 = (L.R + L.wide[0] / 2) / wpp;
+    const room = stage.width + Math.max(0, VW - stage.right) * 0.9; // it may bleed off the far edge, never into the text
+    const S = clamp(room / (2 * half1), 0.6, 1.15);
+    const cxPx = stage.width >= 2 * half1 * S ? stage.left + stage.width / 2 : stage.left + half1 * S;
+    st.scale = S;
+    st.spiralX = (cxPx - VW / 2) * wpp;
+    st.spiralY = (VH / 2 - (stage.top + stage.height / 2)) * wpp;
+    st.nameRect = { x: slot.left, y: slot.top, w: slot.width, h: slot.height };
+    st.nameDrop = 0;
+    st.lean = lean;
+    // stacked layouts: cards fade in below the text instead of rising behind it
+    st.clipTop = VW <= 1000 ? stage.top - 24 : -1e5;
+
+    if (inContact) {
       const prog = clamp((VH - cr.top) / Math.max(1, cr.height));
       st.negative = true;
       st.p = motion ? prog * 2.4 + drift : 0.4;
       st.shadowAlpha = 0;
-      st.nameDrop = motion ? 1 - easeOut((prog - 0.2) / 0.5) : 0;
+      st.nameReveal = motion ? easeOut((VH - slot.top) / (slot.height * 1.6)) : 1;
     } else {
       st.negative = false;
-      st.p = motion ? -0.45 + (scrollY / VH) * 1.2 + drift : 0;
+      st.p = motion ? -0.45 + (sm / VH) * 1.2 + drift : 0;
       st.shadowAlpha = 1;
-      st.nameDrop = motion ? 1 - easeOut(((now - (introStart ?? now)) / 1000 - 0.3) / 1.3) : 0;
+      st.nameReveal = motion ? easeOut(((now - (introStart ?? now)) / 1000 - 0.25) / 1.4) : 1;
     }
-    st.spiralX = sx;
     if (motion) {
       st.p -= (1 - intro) * 5.5;
       st.radius = 0.35 + 0.65 * intro;

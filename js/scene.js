@@ -18,6 +18,9 @@ uniform float uDpr;
 uniform float uTime;
 uniform vec4 uInkA; // top, bottom, amp, active   (css px, y down)
 uniform vec4 uInkB; // top, -, amp, active
+uniform float uClipTop; // css px: the 3D stage's soft top edge (stacked layouts)
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
+float clipFade(vec2 c) { return smoothstep(uClipTop, uClipTop + 64.0, c.y); }
 float waveEdge(float x, float top, float amp, float t) {
   return top + amp * (0.55 * sin(x * 0.0062 + t * 1.7) + 0.3 * sin(x * 0.0147 - t * 2.3) + 0.15 * sin(x * 0.031 + t * 3.1));
 }
@@ -169,6 +172,7 @@ varying vec3 vN;
 varying vec3 vView;
 varying float vWorldY;
 void main() {
+  if (uMaskMode < 1.5 && hash2(gl_FragCoord.xy) > clipFade(cssCoord())) discard;
   if (uMaskMode > 0.5) {
     float m = inkMask(cssCoord(), 0.5);
     if (uMaskMode < 1.5 && m > 0.5) discard;
@@ -223,7 +227,7 @@ void main() {
   if (inkMask(cssCoord(), 0.5) > 0.5) discard;
   vec2 p = (vUv - 0.5) * uSize;
   float d = sdBox(p, uSize * 0.5 - vec2(uSoft));
-  float a = (1.0 - smoothstep(-uSoft, uSoft, d)) * uOpacity;
+  float a = (1.0 - smoothstep(-uSoft, uSoft, d)) * uOpacity * clipFade(cssCoord());
   gl_FragColor = vec4(0.09, 0.1, 0.13, a);
 }
 `;
@@ -263,6 +267,7 @@ export function createScene(canvas, { reduced, mobile }) {
     uTime: { value: 0 },
     uInkA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uInkB: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uClipTop: { value: -1e5 },
   };
 
   // background: paper, ink, liquid
@@ -327,6 +332,7 @@ export function createScene(canvas, { reduced, mobile }) {
   const shadows = [];
   for (let s = 0; s < POOL; s++) {
     const m = new THREE.Mesh(planeGeo, cardMaterial(1));
+    m.rotation.order = 'YXZ';
     m.renderOrder = 2;
     m.userData.project = -1;
     scene.add(m);
@@ -429,18 +435,22 @@ export function createScene(canvas, { reduced, mobile }) {
     buildName(nameLines);
   }
 
-  function buildName(lines) {
+  // Draws the name into a texture exactly `widthPx` wide; returns its height in px,
+  // so the page can reserve that much room for it.
+  let nameWidthPx = 0;
+  function buildName(lines, widthPx) {
     nameLines = lines;
-    if (!L.w) return;
+    if (widthPx) nameWidthPx = widthPx;
+    if (!L.w) return 0;
     const dpr = Math.min(2, shared.uDpr.value);
-    const pxW = L.w - (L.portrait ? 28 : 48);
+    const pxW = nameWidthPx || L.w - (L.portrait ? 28 : 48);
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
     const probe = 200;
     ctx.font = `560 ${probe}px "Mona Sans"`;
     const track = -0.045;
     const widths = lines.map((s) => ctx.measureText(s).width + s.length * probe * track);
-    const size = Math.min(probe * pxW / Math.max(...widths), L.h * (L.portrait ? 0.15 : 0.3));
+    const size = probe * pxW / Math.max(...widths);
     const lh = size * 0.86;
     const W = Math.ceil(pxW * dpr), H = Math.ceil((lh * (lines.length - 1) + size * 0.98) * dpr);
     c.width = W; c.height = H;
@@ -451,7 +461,7 @@ export function createScene(canvas, { reduced, mobile }) {
     ctx.textBaseline = 'alphabetic';
     lines.forEach((s, i) => {
       const lw = ctx.measureText(s).width;
-      const x = L.portrait ? 0 : (pxW - lw) / 2;
+      const x = lines.length > 1 ? 0 : (pxW - lw) / 2;
       ctx.fillText(s, x, size * 0.76 + i * lh);
     });
     const tex = new THREE.CanvasTexture(c);
@@ -463,6 +473,7 @@ export function createScene(canvas, { reduced, mobile }) {
     nameAspect = W / H;
     const ww = pxW * L.worldPerPx;
     nameMesh.scale.set(ww, ww / nameAspect, 1);
+    return pxW / nameAspect;
   }
 
   function setCovers(canvases, projectShapes) {
@@ -489,6 +500,7 @@ export function createScene(canvas, { reduced, mobile }) {
     shared.uInkA.value.set(st.inkA.top, st.inkA.bottom, st.inkA.amp, st.inkA.on ? 1 : 0);
     shared.uInkB.value.set(st.inkB.top, 0, st.inkB.amp, st.inkB.on ? 1 : 0);
     bgMat.uniforms.uNeg.value = st.negative ? 1 : 0;
+    shared.uClipTop.value = st.clipTop ?? -1e5;
 
     // liquid
     const lq = st.liquid;
@@ -499,9 +511,12 @@ export function createScene(canvas, { reduced, mobile }) {
 
     // spiral
     const showSpiral = st.spiralOn && n > 0;
-    const cx = st.spiralX * (L.portrait ? 0 : 1);
+    const cx = st.spiralX;
     const cy = st.spiralY || 0;
-    const R = L.R * st.radius;
+    const S = st.scale || 1;
+    const R = L.R * st.radius * S;
+    const pitch = L.pitch * S;
+    const lean = st.lean || 0;
     const base = Math.floor(st.p) - Math.floor(POOL / 2);
     const fogColor = st.negative ? [0.04, 0.04, 0.045] : [0.9, 0.905, 0.915];
     for (let s = 0; s < POOL; s++) {
@@ -509,17 +524,18 @@ export function createScene(canvas, { reduced, mobile }) {
       const j = base + s;
       const rel = j - st.p;
       const ang = rel * L.dTheta + st.spin;
-      const y = cy - rel * L.pitch;
+      const y = cy - rel * pitch;
       const visible = showSpiral && Math.abs(y) < L.halfH + 1.4;
       m.visible = visible;
       sh.visible = visible && !st.negative;
       if (!visible) { m.userData.project = -1; continue; }
       const k = mod(j, n);
-      const [w, h] = sizeOf(k);
+      const [w0, h0] = sizeOf(k);
+      const w = w0 * S, h = h0 * S;
       const x = cx + Math.sin(ang) * R;
       const z = Math.cos(ang) * R;
       m.position.set(x, y, z);
-      m.rotation.set(0, ang, 0);
+      m.rotation.set(lean * (0.6 + 0.4 * Math.cos(ang)), ang, 0);
       m.scale.set(w, h, 1);
       const u = m.material.uniforms;
       u.uTex.value = textures[k];
@@ -547,13 +563,20 @@ export function createScene(canvas, { reduced, mobile }) {
     nameMesh.visible = st.nameAlpha > 0.001;
     if (nameMesh.visible) {
       const nh = nameMesh.scale.y;
-      const bottomPx = L.portrait ? 18 : 14;
-      const y = -L.halfH + bottomPx * L.worldPerPx + nh / 2 - st.nameDrop * nh * 1.1;
-      nameMesh.position.set(0, y, 0);
+      if (st.nameRect) {
+        // sit exactly on the slot the page reserved for it
+        const r = st.nameRect;
+        const wpp = L.worldPerPx;
+        nameMesh.scale.set(r.w * wpp, r.w * wpp / nameAspect, 1);
+        nameMesh.position.set((r.x + r.w / 2 - L.w / 2) * wpp, (L.h / 2 - (r.y + r.h / 2)) * wpp - st.nameDrop * nh * 1.1, 0);
+      } else {
+        const bottomPx = L.portrait ? 18 : 14;
+        nameMesh.position.set(0, -L.halfH + bottomPx * L.worldPerPx + nh / 2 - st.nameDrop * nh * 1.1, 0);
+      }
       nameMat.uniforms.uOpacity.value = st.nameAlpha;
       nameMat.uniforms.uColor.value.set(st.negative ? '#EDEEF0' : '#0B0B0C');
       nameMat.uniforms.uMaskMode.value = st.negative ? 0 : 1;
-      nameMat.uniforms.uClip.value = 1;
+      nameMat.uniforms.uClip.value = st.nameReveal ?? 1;
     }
 
     // craft room

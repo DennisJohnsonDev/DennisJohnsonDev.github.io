@@ -39,31 +39,35 @@
       <a href="#contact">Contact</a>
     </nav>
     <div class="bar__actions">
-      <button class="bar__motion" id="motionBtn" type="button" aria-pressed="true">Motion <span id="motionState">on</span></button>
+      <button class="bar__motion" id="motionBtn" type="button" aria-pressed="true" aria-label="Animations">Motion <span id="motionState" aria-hidden="true">on</span></button>
       <a class="pill pill--solid" href="assets/Dennis_Johnson_Resume.pdf" download>Résumé</a>
     </div>
   </header>
 
   <main id="main" tabindex="-1">
     <section class="hero" id="top" data-theme="light" aria-labelledby="heroTitle">
-      <div class="hero__content">
-        <p class="eyebrow" id="heroEyebrow"></p>
-        <h1 class="hero__title" id="heroTitle"></h1>
-        <p class="hero__lead" id="heroLead"></p>
-        <div class="hero__ctas">
-          <a class="pill pill--solid pill--lg" href="#work">See my work</a>
-          <a class="pill pill--lg" href="#contact">Get in touch</a>
+      <div class="hero__grid">
+        <div class="hero__content">
+          <p class="eyebrow blend" id="heroEyebrow" aria-hidden="true"></p>
+          <h1 class="hero__title blend" id="heroTitle"></h1>
+          <p class="hero__lead blend blend--muted" id="heroLead"></p>
+          <div class="hero__ctas">
+            <a class="pill pill--solid pill--lg" href="#work">See my work</a>
+            <a class="pill pill--lg" href="#contact">Get in touch</a>
+          </div>
+          <dl class="facts blend" id="heroFacts"></dl>
         </div>
-        <dl class="facts" id="heroFacts"></dl>
+        <div class="stage" id="heroStage" aria-hidden="true">
+          <p class="stage__hint">Drag your cursor around · click a card to open it</p>
+        </div>
       </div>
-      <p class="hero__hint" aria-hidden="true">Click a card in the spiral to open it</p>
-      <p class="hero__fallback-name" aria-hidden="true">Dennis Johnson</p>
+      <div class="name-slot" id="heroName" aria-hidden="true"><span>Dennis Johnson</span></div>
     </section>
 
     <section class="work section" id="work" data-theme="light" aria-labelledby="workTitle">
       <div class="section__head">
         <p class="eyebrow">01 — Selected work</p>
-        <h2 class="section__title" id="workTitle">Apps and packages I’ve built</h2>
+        <h2 class="rise section__title" id="workTitle">Apps and packages I’ve built</h2>
         <div class="filters" role="group" aria-label="Filter projects" id="filters"></div>
       </div>
       <ul class="grid" id="grid"></ul>
@@ -73,7 +77,7 @@
     <section class="experience section" id="experience" data-theme="light" aria-labelledby="expTitle">
       <div class="section__head">
         <p class="eyebrow">02 — Experience</p>
-        <h2 class="section__title" id="expTitle">Where I’ve worked</h2>
+        <h2 class="rise section__title" id="expTitle">Where I’ve worked</h2>
       </div>
       <ul class="stats" id="stats"></ul>
       <ol class="timeline" id="timeline"></ol>
@@ -83,7 +87,7 @@
       <svg class="wave" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H2880 V40 Q2520 0 2160 40 T1440 40 T720 40 T0 40 Z"/></svg>
       <div class="section__head">
         <p class="eyebrow">03 — What I do</p>
-        <h2 class="section__title" id="craftTitle">Craft</h2>
+        <h2 class="rise section__title" id="craftTitle">Craft</h2>
       </div>
       <ol class="crafts" id="crafts"></ol>
       <div class="floor" aria-hidden="true"><div class="floor__track" id="floorTrack"></div></div>
@@ -96,7 +100,7 @@
     <section class="about section" id="about" data-theme="light" aria-labelledby="aboutTitle">
       <div class="section__head">
         <p class="eyebrow">04 — About</p>
-        <h2 class="about__title" id="aboutTitle"></h2>
+        <h2 class="rise about__title" id="aboutTitle"></h2>
       </div>
       <div class="about__grid">
         <figure class="about__photo">
@@ -109,21 +113,25 @@
 
     <section class="contact" id="contact" data-theme="dark" aria-labelledby="contactTitle">
       <svg class="wave wave--contact" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H2880 V40 Q2520 0 2160 40 T1440 40 T720 40 T0 40 Z"/></svg>
-      <div class="contact__content">
-        <p class="eyebrow">05 — Contact</p>
-        <h2 class="contact__title" id="contactTitle"></h2>
-        <p class="contact__note" id="contactNote"></p>
-        <div class="contact__mail">
-          <a class="contact__email" id="contactEmail" href="#"></a>
-          <button class="pill pill--light" id="copyBtn" type="button">Copy email</button>
-          <span class="sr-only" id="copyStatus" aria-live="polite"></span>
+      <div class="contact__grid">
+        <div class="contact__content">
+          <p class="eyebrow blend">05 — Contact</p>
+          <h2 class="contact__title blend" id="contactTitle"></h2>
+          <p class="contact__note blend blend--muted" id="contactNote"></p>
+          <div class="contact__mail">
+            <a class="contact__email blend" id="contactEmail" href="#"></a>
+            <button class="pill pill--light" id="copyBtn" type="button">Copy email</button>
+            <span class="sr-only" id="copyStatus" aria-live="polite"></span>
+          </div>
+          <ul class="contact__links blend" id="contactLinks"></ul>
         </div>
-        <ul class="contact__links" id="contactLinks"></ul>
+        <div class="stage" id="contactStage" aria-hidden="true"></div>
       </div>
-      <footer class="footer">
+      <footer class="footer blend blend--muted">
         <p id="footerText"></p>
         <a href="#top">Back to top ↑</a>
       </footer>
+      <div class="name-slot" id="contactName" aria-hidden="true"><span>Dennis Johnson</span></div>
     </section>
   </main>
 

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dennis Johnson — Software Engineer, Flutter</title>
-  <meta name="description" content="Dennis Johnson is a software engineer building the AllEvents iOS and Android apps in Flutter, used by 20M+ people in 40,000+ cities.">
+  <meta name="description" content="Dennis Johnson is a software engineer building the AllEvents iOS and Android apps in Flutter, used by 20M+ people in 40,000+ cities. Selected work, experience and contact.">
   <meta name="theme-color" content="#ECEDEF">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Dennis Johnson — Software Engineer, Flutter">
-  <meta property="og:description" content="Flutter apps for iOS and Android, used by 20M+ people. Selected work, craft and contact.">
+  <meta property="og:description" content="Flutter apps for iOS and Android, used by 20M+ people. Selected work, experience and contact.">
   <meta property="og:image" content="https://dennisjohnsondev.github.io/assets/img/og.jpg">
   <meta property="og:url" content="https://dennisjohnsondev.github.io/">
   <link rel="canonical" href="https://dennisjohnsondev.github.io/">
@@ -17,122 +17,158 @@
   <link rel="preload" href="fonts/MonaSans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-  <script src="vendor/lenis.min.js" defer></script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <a class="skip" href="#work">Skip to work</a>
+  <a class="skip" href="#main">Skip to content</a>
 
   <div class="loader" aria-hidden="true">
-    <span class="loader__name" id="loaderName"></span>
+    <span class="loader__name">Dennis Johnson</span>
     <span class="loader__count" id="loaderCount">00</span>
   </div>
 
   <canvas id="gl" aria-hidden="true"></canvas>
-  <div class="cursor" id="cursor" aria-hidden="true"><span>View</span></div>
 
-  <header class="hud" id="hud">
-    <div class="hud__intro">
-      <p class="hud__line" id="hudLine"></p>
-      <a class="hud__cta" id="hudCta" href="#contact"></a>
-    </div>
-    <nav class="hud__nav" aria-label="Sections">
+  <header class="bar" id="bar">
+    <a class="bar__logo" href="#top" aria-label="Dennis Johnson, back to top">Dennis Johnson</a>
+    <button class="bar__menu" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="bar__nav" id="nav" aria-label="Main">
       <a href="#work">Work</a>
-      <a href="#craft">Craft</a>
+      <a href="#experience">Experience</a>
       <a href="#about">About</a>
       <a href="#contact">Contact</a>
     </nav>
+    <div class="bar__actions">
+      <button class="bar__motion" id="motionBtn" type="button" aria-pressed="true">Motion <span id="motionState">on</span></button>
+      <a class="pill pill--solid" href="assets/Dennis_Johnson_Resume.pdf" download>Résumé</a>
+    </div>
   </header>
 
-  <main>
-    <section class="sec sec--top" id="top">
-      <div class="pin" id="topPin">
-        <h1 class="sr-only" id="h1"></h1>
-        <p class="top__scroll" aria-hidden="true"><span>Scroll</span></p>
-        <p class="fallback-name" id="fallbackName" aria-hidden="true"></p>
-      </div>
-    </section>
-
-    <section class="sec sec--work" id="work" aria-labelledby="workTitle">
-      <div class="pin">
-        <div class="work" id="workBox">
-          <h2 class="work__title" id="workTitle">Selected work <sup id="workCount"></sup></h2>
-          <ol class="work__list" id="workList"></ol>
-          <div class="wm" aria-live="polite">
-            <p class="wm__idx" id="wmIdx"></p>
-            <p class="wm__name" id="wmName"></p>
-            <p class="wm__meta" id="wmMeta"></p>
-            <button class="pill wm__open" id="wmOpen" type="button">View project</button>
-          </div>
-          <div class="work__grid" id="workGrid"></div>
+  <main id="main" tabindex="-1">
+    <section class="hero" id="top" data-theme="light" aria-labelledby="heroTitle">
+      <div class="hero__content">
+        <p class="eyebrow" id="heroEyebrow"></p>
+        <h1 class="hero__title" id="heroTitle"></h1>
+        <p class="hero__lead" id="heroLead"></p>
+        <div class="hero__ctas">
+          <a class="pill pill--solid pill--lg" href="#work">See my work</a>
+          <a class="pill pill--lg" href="#contact">Get in touch</a>
         </div>
+        <dl class="facts" id="heroFacts"></dl>
+      </div>
+      <p class="hero__hint" aria-hidden="true">Click a card in the spiral to open it</p>
+      <p class="hero__fallback-name" aria-hidden="true">Dennis Johnson</p>
+    </section>
+
+    <section class="work section" id="work" data-theme="light" aria-labelledby="workTitle">
+      <div class="section__head">
+        <p class="eyebrow">01 — Selected work</p>
+        <h2 class="section__title" id="workTitle">Apps and packages I’ve built</h2>
+        <div class="filters" role="group" aria-label="Filter projects" id="filters"></div>
+      </div>
+      <ul class="grid" id="grid"></ul>
+      <p class="sr-only" id="filterStatus" aria-live="polite"></p>
+    </section>
+
+    <section class="experience section" id="experience" data-theme="light" aria-labelledby="expTitle">
+      <div class="section__head">
+        <p class="eyebrow">02 — Experience</p>
+        <h2 class="section__title" id="expTitle">Where I’ve worked</h2>
+      </div>
+      <ul class="stats" id="stats"></ul>
+      <ol class="timeline" id="timeline"></ol>
+    </section>
+
+    <section class="craft section" id="craft" data-theme="dark" aria-labelledby="craftTitle">
+      <svg class="wave" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H2880 V40 Q2520 0 2160 40 T1440 40 T720 40 T0 40 Z"/></svg>
+      <div class="section__head">
+        <p class="eyebrow">03 — What I do</p>
+        <h2 class="section__title" id="craftTitle">Craft</h2>
+      </div>
+      <ol class="crafts" id="crafts"></ol>
+      <div class="floor" aria-hidden="true"><div class="floor__track" id="floorTrack"></div></div>
+      <div class="toolbox">
+        <h3 class="toolbox__title">Toolbox</h3>
+        <dl class="tools" id="tools"></dl>
       </div>
     </section>
 
-    <section class="sec sec--craft" id="craft" aria-labelledby="craftTitle">
-      <div class="pin">
-        <h2 class="craft__title" id="craftTitle">Craft</h2>
-        <div class="craft__window">
-          <ol class="craft__list" id="craftList"></ol>
+    <section class="about section" id="about" data-theme="light" aria-labelledby="aboutTitle">
+      <div class="section__head">
+        <p class="eyebrow">04 — About</p>
+        <h2 class="about__title" id="aboutTitle"></h2>
+      </div>
+      <div class="about__grid">
+        <figure class="about__photo">
+          <img id="aboutImg" width="960" height="1200" loading="lazy" decoding="async" alt="">
+          <figcaption id="aboutCaption"></figcaption>
+        </figure>
+        <div class="about__text" id="aboutText"></div>
+      </div>
+    </section>
+
+    <section class="contact" id="contact" data-theme="dark" aria-labelledby="contactTitle">
+      <svg class="wave wave--contact" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H2880 V40 Q2520 0 2160 40 T1440 40 T720 40 T0 40 Z"/></svg>
+      <div class="contact__content">
+        <p class="eyebrow">05 — Contact</p>
+        <h2 class="contact__title" id="contactTitle"></h2>
+        <p class="contact__note" id="contactNote"></p>
+        <div class="contact__mail">
+          <a class="contact__email" id="contactEmail" href="#"></a>
+          <button class="pill pill--light" id="copyBtn" type="button">Copy email</button>
+          <span class="sr-only" id="copyStatus" aria-live="polite"></span>
         </div>
-        <p class="craft__caption" id="craftCaption" aria-hidden="true"></p>
+        <ul class="contact__links" id="contactLinks"></ul>
       </div>
-    </section>
-
-    <section class="sec sec--held" id="held">
-      <div class="pin">
-        <p class="held" id="heldText"></p>
-        <div class="held__flood" id="heldFlood"></div>
-      </div>
-    </section>
-
-    <section class="sec sec--about" id="about" aria-labelledby="aboutTitle"></section>
-
-    <section class="sec sec--contact" id="contact" aria-labelledby="contactLine">
-      <div class="pin" id="contactPin">
-        <div class="close">
-          <h2 class="close__line" id="contactLine"></h2>
-          <a class="pill pill--light" id="contactMail" href="#"></a>
-        </div>
-        <ul class="close__links" id="contactLinks"></ul>
-        <p class="close__foot" id="contactFoot"><a href="#top">Back to top ↑</a></p>
-      </div>
+      <footer class="footer">
+        <p id="footerText"></p>
+        <a href="#top">Back to top ↑</a>
+      </footer>
     </section>
   </main>
 
   <dialog class="project" id="project" aria-labelledby="pTitle">
-    <div class="project__scroll" data-lenis-prevent>
+    <div class="project__scroll">
       <div class="project__bar">
-        <span id="pIdx"></span>
+        <button type="button" class="pill" id="pBack">← All work</button>
+        <span class="project__idx" id="pIdx"></span>
         <div class="project__nav">
           <button type="button" class="icon-btn" id="pPrev" aria-label="Previous project">←</button>
           <button type="button" class="icon-btn" id="pNext" aria-label="Next project">→</button>
-          <button type="button" class="pill" id="pClose">Close</button>
         </div>
       </div>
-      <div class="project__head">
-        <img class="project__cover" id="pCover" alt="">
-        <div class="project__intro">
-          <p class="project__meta" id="pMeta"></p>
-          <h2 class="project__title" id="pTitle"></h2>
-          <p class="project__summary" id="pSummary"></p>
-          <div class="project__links" id="pLinks"></div>
+      <article>
+        <div class="project__head">
+          <img class="project__cover" id="pCover" alt="">
+          <div class="project__intro">
+            <p class="project__meta" id="pMeta"></p>
+            <h2 class="project__title" id="pTitle"></h2>
+            <p class="project__summary" id="pSummary"></p>
+            <div class="project__links" id="pLinks"></div>
+          </div>
         </div>
-      </div>
-      <div class="project__body">
-        <div>
-          <h3>Role</h3>
-          <p id="pRole"></p>
-          <h3>Stack</h3>
-          <ul class="chips" id="pStack"></ul>
+        <div class="project__body">
+          <div>
+            <h3>Role</h3>
+            <p id="pRole"></p>
+            <h3>Stack</h3>
+            <ul class="chips" id="pStack"></ul>
+          </div>
+          <div>
+            <h3>What I did</h3>
+            <ul class="points" id="pPoints"></ul>
+            <p class="project__note" id="pNote"></p>
+          </div>
         </div>
-        <div>
-          <h3>What I did</h3>
-          <ul class="points" id="pPoints"></ul>
-          <p class="project__note" id="pNote"></p>
-        </div>
-      </div>
-      <div class="gallery" id="pGallery"></div>
+        <section class="gallery-wrap" id="pGalleryWrap" aria-labelledby="pScreens">
+          <h3 id="pScreens">Screens</h3>
+          <div class="gallery" id="pGallery" tabindex="0" aria-label="Screens, scroll sideways"></div>
+        </section>
+        <a class="next-project" id="pNextBig" href="#">
+          <span>Next project</span>
+          <strong id="pNextName"></strong>
+        </a>
+      </article>
     </div>
   </dialog>
 

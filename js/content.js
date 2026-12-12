@@ -10,7 +10,15 @@ export const site = {
   name: { first: 'Dennis', last: 'Johnson' },
   role: 'Software Engineer — Flutter',
 
-  // One line, top-left of the first screen.
+  // The first screen: a headline, a short lead, and quick facts.
+  headline: 'I build iOS & Android apps used by 20M+ people.',
+  lead: 'Software engineer at AllEvents, working in Flutter. I own the mobile apps end to end: architecture, native plugins, performance and every store release.',
+  facts: [
+    { value: '20M+', label: 'people use my apps' },
+    { value: '99.9%', label: 'crash-free sessions' },
+    { value: '3.5+', label: 'years shipping Flutter' },
+  ],
+  // Used in the page description.
   intro: 'Software engineer building the AllEvents iOS & Android apps, used by 20M+ people in 40,000+ cities.',
   cta: { label: 'Let’s talk', href: '#contact' },
 
@@ -40,6 +48,7 @@ export const site = {
   projects: [
     {
       id: 'allevents',
+      group: 'AllEvents',
       name: 'AllEvents',
       type: 'Consumer app · iOS & Android',
       year: '2025 — Now',
@@ -62,6 +71,7 @@ export const site = {
     },
     {
       id: 'organizer',
+      group: 'AllEvents',
       name: 'AllEvents Organizer',
       type: 'Organizer app · iOS & Android',
       year: '2025 — Now',
@@ -84,6 +94,7 @@ export const site = {
     },
     {
       id: 'aepass',
+      group: 'AllEvents',
       name: 'AE Pass',
       type: 'Offline ticket wallet · AllEvents',
       year: '2026',
@@ -102,6 +113,7 @@ export const site = {
     },
     {
       id: 'festive',
+      group: 'AllEvents',
       name: 'Festive Season',
       type: 'Seasonal experience · AllEvents',
       year: '2026',
@@ -119,6 +131,7 @@ export const site = {
     },
     {
       id: 'thingstodo',
+      group: 'AllEvents',
       name: 'Things to Do',
       type: 'Feature · AllEvents',
       year: '2026',
@@ -136,6 +149,7 @@ export const site = {
     },
     {
       id: 'workzora',
+      group: 'Independent',
       name: 'WorkZora',
       type: 'Solo product · Flutter + NestJS',
       year: '2026',
@@ -156,6 +170,7 @@ export const site = {
     },
     {
       id: 'themeswitcher',
+      group: 'Open source',
       name: 'Theme Switcher+',
       type: 'Open-source package · pub.dev',
       year: '2026',
@@ -176,6 +191,7 @@ export const site = {
     },
     {
       id: 'storyshare',
+      group: 'Open source',
       name: 'Story Share+',
       type: 'Flutter plugin · Kotlin & Swift',
       year: '2026',
@@ -194,6 +210,7 @@ export const site = {
     },
     {
       id: 'wellnest',
+      group: 'Independent',
       name: 'Wellnest',
       type: 'Product prototype · Flutter',
       year: '2026',
@@ -212,6 +229,7 @@ export const site = {
     },
     {
       id: 'coursepilot',
+      group: 'Independent',
       name: 'Course Pilot',
       type: 'Learning app · Offline-first',
       year: '2026',
@@ -230,6 +248,7 @@ export const site = {
     },
     {
       id: 'wulflex',
+      group: 'Independent',
       name: 'Wulflex',
       type: 'E-commerce · shop & admin apps',
       year: '2024 — 25',
@@ -252,6 +271,7 @@ export const site = {
     },
     {
       id: 'scribe',
+      group: 'Independent',
       name: 'Scribe',
       type: 'Task planner · first app',
       year: '2024',
@@ -282,8 +302,8 @@ export const site = {
     { name: 'Backends', line: 'NestJS, PostgreSQL, Prisma, Docker, Cloud Run.' },
   ],
 
-  // The zoom line. The letter marked with [ ] is the one the page dives into.
-  held: ['Made to', 'be he[l]d.'],
+  // The About heading.
+  held: 'Made to be held.',
 
   about: {
     lead: 'I build the apps people carry around all day.',
@@ -301,9 +321,24 @@ export const site = {
       { value: '3.5+', label: 'years shipping Flutter' },
     ],
     experience: [
-      { when: 'Apr 2025 — Now', what: 'Software Engineer — Mobile (Flutter)', where: 'AllEvents · Ahmedabad' },
-      { when: 'Oct 2023 — Apr 2025', what: 'Flutter Developer (apprenticeship)', where: 'Brototype · Kozhikode' },
-      { when: '2020 — 2023', what: 'Bachelor of Computer Applications', where: 'Srinivas University · Mangaluru' },
+      {
+        when: 'Apr 2025 — Now', what: 'Software Engineer — Mobile (Flutter)', where: 'AllEvents · Ahmedabad, on-site',
+        points: [
+          'Own the architecture of the Event Discovery and Organizer apps and led a ground-up revamp of both.',
+          'Built Flutter plugins in Kotlin and Swift: story sharing, an open-source theme switcher, bulk messaging.',
+          'Shipped Plan with Friends, Things to Do, Moments, voice search, iOS Live Activities and AE Pass.',
+          'Keep sessions 99.9% crash-free and own the CI/CD pipeline and every store release.',
+          'Received the Experience First Builder award, 2026.',
+        ],
+      },
+      {
+        when: 'Oct 2023 — Apr 2025', what: 'Flutter Developer (apprenticeship)', where: 'Brototype · Kozhikode',
+        points: [
+          'Built and published Wulflex (shop + admin apps) and Scribe to the Amazon Appstore.',
+          'Learned clean architecture, Bloc, Provider, GetX, Firebase and REST through shipped projects.',
+        ],
+      },
+      { when: '2020 — 2023', what: 'Bachelor of Computer Applications', where: 'Srinivas University · Mangaluru', points: [] },
     ],
     toolbox: [
       { group: 'Languages', items: 'Dart, Kotlin, Swift, TypeScript, C' },
@@ -319,5 +354,6 @@ export const site = {
 
   close: {
     line: 'Have a product people should be able to hold? Let’s talk.',
+    note: 'Based in Ahmedabad, India. Happy to talk about Flutter and mobile roles, products and collaborations.',
   },
 };

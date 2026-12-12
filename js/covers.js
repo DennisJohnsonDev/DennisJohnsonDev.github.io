@@ -314,7 +314,7 @@ function shareCover(ctx, w, h, accent, poster) {
 
 /* ---------- compose ---------- */
 
-export async function composeCover(project, scale = 1) {
+export async function composeCover(project, scale = 1, { withLabel = true } = {}) {
   const wide = project.shape !== 'square';
   const w = Math.round((wide ? 1024 : 820) * scale);
   const h = Math.round((wide ? 768 : 820) * scale);
@@ -354,6 +354,6 @@ export async function composeCover(project, scale = 1) {
     shareCover(ctx, w, h, accent || ACCENT.cobalt, poster);
   }
 
-  label(ctx, project.name, w, h);
+  if (withLabel) label(ctx, project.name, w, h);
   return canvas;
 }

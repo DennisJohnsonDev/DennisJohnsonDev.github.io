@@ -1,11 +1,10 @@
 # Dennis Johnson — Portfolio
 
-A one-page portfolio: your work spins past in a 3D spiral, a glossy black liquid follows the cursor, a dark room holds your craft, the page dives into the letter “l” of *held*, and the close returns the first screen in negative.
+A one-page portfolio. The first screen has a clear headline and your work spinning past in a 3D spiral, with a glossy liquid following the cursor. Below it, everything is plain and easy to scan: a filterable grid of work with a case study for each project, experience, craft, about, and a contact screen that returns the first one in negative.
 
 Plain HTML, CSS and JavaScript. No build step, no paid tools, no accounts besides GitHub.
 
 - **3D:** [Three.js](https://threejs.org) (MIT), in `vendor/`
-- **Smooth scroll:** [Lenis](https://lenis.darkroom.engineering) (MIT), in `vendor/`
 - **Type:** [Mona Sans](https://github.com/github/mona-sans) (SIL Open Font License), in `fonts/`
 
 ## Change the content
@@ -68,9 +67,18 @@ git push
 
 GitHub rebuilds the site in about a minute. Browsers may keep the old version for up to 10 minutes; a hard refresh (⌘⇧R) shows the new one.
 
+## Accessibility
+
+- Native scrolling (no scroll hijacking), a skip link, landmarks and one heading outline.
+- Every project is a real link: `#/work/allevents` opens its case study, and the browser’s Back button closes it.
+- Keyboard: everything is reachable with Tab; Esc closes a case study or the mobile menu; focus returns to where you were.
+- A **Motion on/off** switch in the header. It starts off when the system asks for reduced motion and remembers your choice.
+- Text meets WCAG AA contrast; the 3D canvas is decorative and hidden from screen readers.
+
+To add a filter group, give projects a `group` (for example `'Open source'`).
+
 ## Notes
 
-- Works without WebGL too: the page falls back to a flat grid of covers.
-- Respects “Reduce motion” in system settings: no smooth-scroll easing, no zoom, a quieter liquid.
+- Works without WebGL too: everything except the spiral stays the same.
 - The AE Pass screenshot has its QR code and booking ID blurred on purpose.
 - The organizer app’s screens come from its public App Store listing; all other screens were captured from your own builds and repositories.

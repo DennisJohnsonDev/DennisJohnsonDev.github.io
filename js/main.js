@@ -5,27 +5,25 @@ import { Liquid } from './liquid.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const pad = (n) => String(n).padStart(2, '0');
 
 const root = document.documentElement;
 const P = site.projects;
 const N = P.length;
+const F = P.map((p, k) => ({ p, k })).filter((x) => x.p.featured);
 const finePointer = matchMedia('(pointer: fine)').matches;
-const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ───────── motion preference: system setting, overridable in the header ───────── */
-let motion = (() => {
-  try { const v = localStorage.getItem('motion'); if (v) return v === 'on'; } catch (e) { /* private mode */ }
-  return !prefersReduced;
-})();
-function applyMotion() {
+/* ───────── motion follows the system setting (no switch on the page) ───────── */
+const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let motion = !reduceQuery.matches;
+const applyMotion = () => {
+  motion = !reduceQuery.matches;
   root.classList.toggle('motion-off', !motion);
-  const b = $('#motionBtn');
-  b.setAttribute('aria-pressed', String(motion));
-  $('#motionState').textContent = motion ? 'on' : 'off';
-  b.title = motion ? 'Turn animations off' : 'Turn animations on';
-}
+};
+reduceQuery.addEventListener?.('change', () => { applyMotion(); dispatchEvent(new Event('resize')); });
 
 /* ───────── helpers ───────── */
 function h(tag, attrs = {}, ...kids) {
@@ -47,12 +45,15 @@ const coverURLs = [];
 
 function buildStatic() {
   const fullName = `${site.name.first} ${site.name.last}`;
-  $('#heroEyebrow').textContent = `${fullName} · ${site.role}`;
-  $('#heroTitle').append(h('span', { class: 'sr-only' }, `${fullName}, ${site.role.replace(' — ', ', ')}. `), site.headline);
+  // the greeting arrives letter by letter
+  const hello = $('#heroHello');
+  [...site.greeting].forEach((ch, i) => hello.append(h('span', { class: 'char', style: `--i:${i}` }, ch === ' ' ? ' ' : ch)));
+  $('#heroTitle').append(h('span', { class: 'sr-only' }, `${site.greeting.replace('’', "'")} ${fullName}, ${site.role.replace(' — ', ', ')}. `),
+    ...site.headline.split(' ').flatMap((w, i) => [h('span', { class: 'word', style: `--i:${i}` }, h('span', {}, w)), ' ']));
   $('#heroLead').textContent = site.lead;
+  $('#heroNotes').append(...(site.notes || []).map((n) => h('li', {}, n)));
   $('#heroFacts').append(...site.facts.map((f) => h('div', {}, h('dt', {}, f.value), h('dd', {}, f.label))));
 
-  // experience
   const a = site.about;
   $('#stats').append(...a.stats.map((s) => h('li', { class: 'reveal' }, h('strong', {}, s.value), h('span', {}, s.label))));
   $('#timeline').append(...a.experience.map((x) => h('li', { class: 'tl reveal' },
@@ -62,22 +63,27 @@ function buildStatic() {
       h('p', { class: 'tl__where' }, x.where),
       x.points && x.points.length ? h('ul', { class: 'tl__points' }, x.points.map((t) => h('li', {}, t))) : null))));
 
-  // craft
   $('#crafts').append(...site.crafts.map((c, i) => h('li', { class: 'craft__item reveal' },
     h('span', { class: 'craft__num', 'aria-hidden': 'true' }, pad(i + 1)),
     h('h3', { class: 'craft__name' }, c.name),
     h('p', { class: 'craft__line' }, c.line))));
   $('#tools').append(...a.toolbox.flatMap((t) => [h('dt', {}, t.group), h('dd', {}, t.items)]));
 
-  // about
-  $('#aboutTitle').textContent = site.held;
+  $('#aboutTitle').textContent = a.title || '';
   const img = $('#aboutImg');
   img.src = a.photo.src;
   img.alt = a.photo.alt;
   $('#aboutCaption').append(h('strong', {}, a.award.title), ' ', a.award.detail);
   $('#aboutText').append(h('p', { class: 'about__lead reveal' }, a.lead), ...a.paragraphs.map((t) => h('p', { class: 'reveal' }, t)));
 
-  // contact
+  // the zoom line
+  const held = $('#heldText');
+  site.held.forEach((line) => {
+    const m = line.match(/^(.*)\[(.)\](.*)$/);
+    held.append(h('span', { class: 'held__line' }, m ? [m[1], h('span', { class: 'held__target' }, m[2]), m[3]] : line));
+  });
+  $('#held').setAttribute('aria-label', site.held.join(' ').replace(/[[\]]/g, ''));
+
   $('#contactTitle').textContent = site.close.line;
   $('#contactNote').textContent = site.close.note || '';
   const em = $('#contactEmail');
@@ -91,6 +97,23 @@ function buildStatic() {
   $('#contactLinks').append(...links.map((l) => h('li', {}, h('a', { href: l.href, ...ext(l.href), ...(l.href.endsWith('.pdf') ? { download: '' } : {}) },
     h('span', { class: 'cl__label' }, l.label), h('span', { class: 'cl__value' }, l.value || l.href), newTab(l.href)))));
   $('#footerText').textContent = `© ${new Date().getFullYear()} ${fullName} · ${site.location}`;
+}
+
+function buildFeatures() {
+  const list = $('#featureList');
+  F.forEach(({ p, k }, i) => {
+    list.append(h('li', { class: `feature ${i % 2 === 0 ? 'feature--left' : 'feature--right'}`, 'data-i': i },
+      h('img', { class: 'feature__cover', src: coverURLs[k], alt: '', width: 1024, height: 768, loading: 'lazy' }),
+      h('div', { class: 'feature__body' },
+        h('div', { class: 'feature__text blend' },
+          h('p', { class: 'feature__idx' }, `${pad(i + 1)} / ${pad(F.length)} · ${p.year}`),
+          h('h3', { class: 'feature__name' }, p.name),
+          h('p', { class: 'feature__type' }, p.type),
+          h('p', { class: 'feature__summary' }, p.summary)),
+        h('div', { class: 'feature__actions' },
+          h('a', { class: 'pill pill--solid feature__link', href: `#/work/${p.id}`, 'data-k': k, 'data-i': i }, 'View case study', h('span', { class: 'sr-only' }, `: ${p.name}`), h('span', { 'aria-hidden': 'true' }, ' →'))))));
+  });
+  $('#featureRail').append(...F.map((x, i) => h('span', { class: 'rail__tick', 'data-i': i }, h('em', {}, pad(i + 1)))));
 }
 
 function buildWork() {
@@ -126,7 +149,6 @@ function buildWork() {
         h('span', { class: 'card__cta', 'aria-hidden': 'true' }, 'Read case study →'))));
   });
 
-  // a slow row of covers over a mirror floor, in the craft room
   const track = $('#floorTrack');
   const imgs = coverURLs.map((u) => h('img', { src: u, alt: '' }));
   track.append(...imgs, ...imgs.map((i) => i.cloneNode()));
@@ -240,16 +262,17 @@ function wireProject() {
   d.addEventListener('cancel', (e) => { e.preventDefault(); closeProject(); });
   d.addEventListener('click', (e) => { if (e.target === d) closeProject(); });
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a.card__link');
+    const a = e.target.closest('a.card__link, a.feature__link');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    const img = a.closest('.card')?.querySelector('.card__frame img');
+    const img = a.closest('.card')?.querySelector('.card__frame img') || a.closest('.feature')?.querySelector('.feature__cover');
     showProject(+a.dataset.k, { push: true, from: img });
   });
   addEventListener('hashchange', route);
 }
 
-/* ───────── header: active section, theme, mobile menu, motion switch ───────── */
+
+/* ───────── header: mobile menu, copy email, in-page links that move focus ───────── */
 function wireHeader() {
   const bar = $('#bar');
   const menu = $('#menuBtn');
@@ -263,12 +286,6 @@ function wireHeader() {
   nav.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('is-open')) { setMenu(false); menu.focus(); } });
 
-  $('#motionBtn').addEventListener('click', () => {
-    motion = !motion;
-    try { localStorage.setItem('motion', motion ? 'on' : 'off'); } catch (e) { /* ignore */ }
-    applyMotion();
-  });
-
   $('#copyBtn').addEventListener('click', async () => {
     const s = $('#copyStatus');
     try {
@@ -281,9 +298,8 @@ function wireHeader() {
     setTimeout(() => { $('#copyBtn').textContent = 'Copy email'; s.textContent = ''; }, 2400);
   });
 
-  // in-page links: scroll, then move focus there for keyboard and screen-reader users
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[href^="#"]:not(.card__link)');
+    const a = e.target.closest('a[href^="#"]:not(.card__link):not(.feature__link)');
     if (!a || a.id === 'pNextBig') return;
     const id = a.getAttribute('href').slice(1);
     if (!id || id.startsWith('/')) return;
@@ -292,7 +308,7 @@ function wireHeader() {
     e.preventDefault();
     t.scrollIntoView({ behavior: motion ? 'smooth' : 'auto', block: 'start' });
     history.replaceState(null, '', `#${id}`);
-    const focusEl = id === 'main' ? t : t.querySelector('h1, h2') || t;
+    const focusEl = id === 'main' || id === 'featured' ? t : t.querySelector('h1, h2') || t;
     if (!focusEl.hasAttribute('tabindex')) focusEl.setAttribute('tabindex', '-1');
     focusEl.focus({ preventScroll: true });
   });
@@ -305,7 +321,6 @@ function wireReveal() {
   $$('.reveal, .rise').forEach((e) => io.observe(e));
 }
 
-// work cards lean towards the pointer
 function wireTilt() {
   if (!finePointer) return;
   const grid = $('#grid');
@@ -323,6 +338,64 @@ function wireTilt() {
   });
 }
 
+/* ───────── layout: the journey's length, the zoom line ───────── */
+let VW = innerWidth, VH = innerHeight;
+const J = { lenA: 0, lenB: 0, lenP: 0, start: 0, pinned: true };
+let heldOrigin = { x: 0, y: 0, scale: 60 };
+
+function sizeJourney() {
+  const short = VH < 560;
+  J.pinned = motion && !short;
+  root.classList.toggle('journey-static', !J.pinned);
+  const k = VW < 760 ? 0.9 : 1;
+  J.lenA = VH * 1.1 * k;
+  J.lenB = VH * 1.15 * k;
+  J.lenP = VH * 1.05 * k;
+  const journey = $('#top');
+  if (J.pinned) {
+    // the flight ends resting on the last project, which the next section then slides over
+    journey.style.height = `${Math.round(J.lenA + J.lenB + J.lenP * (F.length - 0.5) + VH)}px`;
+    $('#featured').style.top = `${Math.round(J.lenA + J.lenB + J.lenP * 0.5)}px`;
+  } else {
+    journey.style.height = '';
+    $('#featured').style.top = '';
+  }
+  $('#held').style.height = motion ? `${Math.round(VH * 2.6)}px` : '';
+  root.style.setProperty('--vh', `${VH}px`);
+  measureHeld();
+}
+
+function measureHeld() {
+  const wrap = $('#heldText');
+  const t = $('.held__target', wrap);
+  if (!t) return;
+  const saved = wrap.style.transform;
+  wrap.style.transform = 'none';
+  const wr = wrap.getBoundingClientRect();
+  const r = t.getBoundingClientRect();
+  const cs = getComputedStyle(t);
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const m = c.measureText(t.textContent);
+  const inkL = -m.actualBoundingBoxLeft, inkR = m.actualBoundingBoxRight;
+  heldOrigin = {
+    x: r.left - wr.left + (inkL + inkR) / 2,
+    y: r.top - wr.top + r.height * 0.55,
+    scale: Math.max(VW, VH) / Math.max(2, inkR - inkL) * 1.3,
+  };
+  wrap.style.transformOrigin = `${heldOrigin.x}px ${heldOrigin.y}px`;
+  wrap.style.transform = saved;
+}
+
+const absTop = (el) => { let y = 0, n = el; while (n) { y += n.offsetTop; n = n.offsetParent; } return y; };
+const journeyS = (y) => {
+  const rel = y - J.start;
+  if (rel < J.lenA) return Math.max(0, rel / J.lenA);
+  if (rel < J.lenA + J.lenB) return 1 + (rel - J.lenA) / J.lenB;
+  return Math.min(1.5 + F.length, 2 + (rel - J.lenA - J.lenB) / J.lenP);
+};
+const plateScrollY = (i) => J.start + J.lenA + J.lenB + J.lenP * (i + 0.5);
+
 /* ───────── start ───────── */
 async function start() {
   applyMotion();
@@ -334,81 +407,98 @@ async function start() {
   const setLoad = (v) => { loaderCount.textContent = String(Math.round(v * 100)).padStart(2, '0'); };
   try {
     await Promise.race([
-      Promise.all(['560', '600', '700'].map((w) => document.fonts.load(`${w} 100px "Mona Sans"`))),
+      Promise.all(['560', '600', '700', '760', '800'].map((w) => document.fonts.load(`${w} 100px "Mona Sans"`))),
       new Promise((r) => setTimeout(r, 2500)),
     ]);
   } catch (e) { /* fonts are optional */ }
 
   const small = Math.min(innerWidth, innerHeight) < 700;
   const covers = [];
+  const wideCovers = [];
   for (let k = 0; k < N; k++) {
     covers.push(await composeCover(P[k], small ? 0.62 : 1));
-    setLoad(((k + 1) / N) * 0.92);
+    wideCovers.push(await composeCover({ ...P[k], shape: 'wide' }, small ? 0.62 : 1, { withLabel: false }));
+    setLoad(((k + 1) / N) * 0.94);
   }
-  // the grid and case studies use one 4:3 shape and the title sits under the cover, so no name on it
-  for (let k = 0; k < N; k++) {
-    const c = await composeCover({ ...P[k], shape: 'wide' }, small ? 0.62 : 1, { withLabel: false });
-    coverURLs[k] = c.toDataURL('image/jpeg', 0.86);
-  }
+  wideCovers.forEach((c, k) => { coverURLs[k] = c.toDataURL('image/jpeg', 0.86); });
+  buildFeatures();
   buildWork();
   wireReveal();
   wireTilt();
+  sizeJourney();
 
   let scene = null;
   try {
     const { createScene } = await import('./scene.js');
     scene = createScene($('#gl'), { reduced: !motion, mobile: !finePointer });
     scene.setCovers(covers, P.map((p) => p.shape));
+    scene.setPortrait(site.about.photo.src);
+    scene.setFeatured(F.map(({ p, k }) => ({ k, canvas: wideCovers[k], name: p.name })), site.featuredLabel || ['Selected', 'work']);
   } catch (err) {
     console.warn('WebGL unavailable, using the flat layout.', err);
     scene = null;
   }
-  if (!scene) root.classList.add('no-gl');
+  if (!scene) {
+    root.classList.add('no-gl');
+    J.pinned = false;
+    root.classList.add('journey-static');
+    $('#top').style.height = '';
+  }
 
   setLoad(1);
   root.classList.add('is-ready');
   let introStart = null;
-  setTimeout(() => { root.classList.add('is-loaded'); introStart = performance.now(); }, 350);
-  route(); // a shared case-study link opens straight away
+  setTimeout(() => { root.classList.add('is-loaded'); introStart = performance.now(); }, 300);
+  // once the greeting and headline have landed, drop their animations so the text blends cleanly again
+  setTimeout(() => root.classList.add('is-settled'), 2600);
+  route();
 
-  if (!scene) return;
+  // keyboard: focusing a featured project flies the camera to it
+  $('#featureList').addEventListener('focusin', (e) => {
+    const a = e.target.closest('.feature__link');
+    if (!a || !J.pinned) return;
+    const y = plateScrollY(+a.dataset.i) - 0;
+    if (Math.abs(scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'auto' });
+  });
 
-  /* liquid + clicking cards in the spiral */
   const liquid = new Liquid();
-  const blockers = 'a, button, dialog, input, .hero__content, .contact__content, .footer, .bar';
+  const blockers = 'a, button, dialog, input, .hero__content, .feature__text, .contact__content, .footer, .bar';
   let clock = 0;
   let hover = -1;
   let canPick = false;
+  const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
   addEventListener('pointermove', (e) => {
+    ptr.x = (e.clientX / VW) * 2 - 1;
+    ptr.y = -((e.clientY / VH) * 2 - 1);
     if (e.pointerType === 'mouse') {
       liquid.pointer(e.clientX, e.clientY, clock);
-      hover = canPick && !e.target.closest(blockers) ? scene.pick(e.clientX, e.clientY) : -1;
+      hover = scene && canPick && !e.target.closest(blockers) ? scene.pick(e.clientX, e.clientY) : -1;
       root.classList.toggle('over-card', hover >= 0);
     } else if (e.buttons || e.pressure > 0) {
       liquid.pointer(e.clientX, e.clientY, clock);
     }
   }, { passive: true });
   addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') liquid.release(); }, { passive: true });
+  addEventListener('scroll', () => liquid.poke(clock), { passive: true });
   addEventListener('click', (e) => {
-    if (!canPick || e.target.closest(blockers)) return;
+    if (!scene || !canPick || e.target.closest(blockers)) return;
     const k = scene.pick(e.clientX, e.clientY);
     if (k >= 0) showProject(k, { push: true });
   });
 
-  /* size */
   const dprCap = () => Math.min(devicePixelRatio || 1, finePointer ? 1.75 : 1.5);
   const nameLines = () => (innerWidth < 700 ? [site.name.first, site.name.last] : [`${site.name.first} ${site.name.last}`]);
-  let VW = innerWidth, VH = innerHeight;
   const slots = [$('#heroName'), $('#contactName')];
   const fitName = () => {
-    const wpx = slots[0].clientWidth;
-    const hpx = scene.buildName(nameLines(), wpx);
+    if (!scene) return;
+    const hpx = scene.buildName(nameLines(), slots[0].clientWidth);
     slots.forEach((sl) => { sl.style.height = `${Math.round(hpx)}px`; });
+    root.style.setProperty('--name-h', `${Math.round(hpx)}px`);
   };
   const sizeAll = () => {
     VW = innerWidth; VH = innerHeight;
-    scene.resize(VW, VH, dprCap());
-    fitName();
+    sizeJourney();
+    if (scene) { scene.resize(VW, VH, dprCap()); fitName(); }
     liquid.resize();
   };
   sizeAll();
@@ -417,14 +507,33 @@ async function start() {
     clearTimeout(rt);
     rt = setTimeout(() => { if (innerWidth !== VW || Math.abs(innerHeight - VH) > 140) sizeAll(); }, 150);
   });
-  document.fonts?.ready.then(fitName);
+  document.fonts?.ready.then(() => { fitName(); measureHeld(); });
 
-  /* the loop: the canvas only draws while the hero or the contact screen shows through */
-  const hero = $('#top');
+  /* ───── the loop ───── */
+  const journey = $('#top');
+  const pin = $('.journey__pin');
+  const glCanvas = $('#gl');
   const contact = $('#contact');
+  const held = $('#held');
+  const heldText = $('#heldText');
   const bar = $('#bar');
   const navLinks = $$('#nav a');
   const sections = $$('main > section');
+  const heroContent = $('#heroContent');
+  const heroParts = [...heroContent.children];
+  const cue = $('#scrollCue');
+  const features = $$('.feature');
+  const ticks = $$('.rail__tick');
+  const rail = $('#featureRail');
+  const heroStage = $('#heroStage'), contactStage = $('#contactStage');
+  const heroSlot = $('#heroName'), contactSlot = $('#contactName');
+  const wave = $('.wave'), floorTrack = $('#floorTrack'), craft = $('#craft');
+  const liveCovers = new Set();
+  const coverIO = new IntersectionObserver((ents) => ents.forEach((en) => {
+    if (en.isIntersecting) liveCovers.add(en.target); else liveCovers.delete(en.target);
+  }));
+  $$('.card__frame img').forEach((i) => coverIO.observe(i));
+
   const st = {
     time: 0, p: 0, spiralX: 0, spiralY: 0, radius: 1, spin: 0, spiralOn: true, shadowAlpha: 1,
     nameAlpha: 1, nameDrop: 0, negative: false, craftOn: false, craftQ: 0, hover: -1,
@@ -433,25 +542,26 @@ async function start() {
   };
   const t0 = performance.now();
   let last = t0;
-  let drift = 0;
   let sm = scrollY;
   let lean = 0;
-  const heroStage = $('#heroStage'), contactStage = $('#contactStage');
-  const heroSlot = $('#heroName'), contactSlot = $('#contactName');
-  const liveCovers = new Set();
-  const coverIO = new IntersectionObserver((ents) => ents.forEach((en) => {
-    if (en.isIntersecting) liveCovers.add(en.target); else liveCovers.delete(en.target);
-  }));
-  $$('.card__frame img').forEach((i) => coverIO.observe(i));
   let lastActive = '';
+  let activeF = -2;
 
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     clock = (now - t0) / 1000;
+    J.start = absTop(journey);
 
-    // header: the theme of the section under it, the active link, a background once scrolled
+    const prevSm = sm;
+    sm += (scrollY - sm) * (motion ? 1 - Math.exp(-dt * 8) : 1);
+    const vel = (sm - prevSm) / Math.max(dt, 1e-3);
+    lean += ((motion ? clamp(vel * 0.0002, -0.28, 0.28) : 0) - lean) * (1 - Math.exp(-dt * 6));
+    ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 3));
+    ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 3));
+
+    /* header: theme under it, active link */
     const probe = bar.offsetHeight / 2;
     const mid = VH * 0.38;
     let theme = 'light', active = '';
@@ -460,23 +570,42 @@ async function start() {
       if (r.top <= probe && r.bottom > probe) theme = s.dataset.theme || 'light';
       if (r.top <= mid && r.bottom > mid) active = s.id;
     }
+    const s = J.pinned ? journeyS(sm) : 0;
+    if (active === 'top' && s >= 1.6) active = 'featured';
     bar.dataset.theme = theme;
     bar.classList.toggle('is-scrolled', scrollY > 8);
     if (active !== lastActive) {
       lastActive = active;
       navLinks.forEach((a) => {
-        if (a.getAttribute('href') === `#${active}`) a.setAttribute('aria-current', 'location');
+        const id = a.getAttribute('href').slice(1);
+        if (id === active || (id === 'featured' && active === 'work')) a.setAttribute('aria-current', 'location');
         else a.removeAttribute('aria-current');
       });
     }
 
-    // a smoothed scroll drives the spiral; its speed leans the cards into the motion
-    const prevSm = sm;
-    sm += (scrollY - sm) * (1 - Math.exp(-dt * 7));
-    const vel = (sm - prevSm) / Math.max(dt, 1e-3);
-    lean += ((motion ? clamp(vel * 0.00022, -0.3, 0.3) : 0) - lean) * (1 - Math.exp(-dt * 6));
+    /* the zoom line: the page dives into one letter and comes out in the dark */
+    const hr = held.getBoundingClientRect();
+    if (hr.bottom > 0 && hr.top < VH) {
+      const hp = motion ? clamp(-hr.top / Math.max(1, hr.height - VH)) : 0;
+      const rise = smooth(0, 0.16, hp);
+      heldText.style.setProperty('--rise', rise.toFixed(3));
+      if (motion) {
+        const z = smooth(0.22, 0.94, hp);
+        const sc = Math.exp(Math.pow(z, 2.1) * Math.log(heldOrigin.scale));
+        heldText.style.transform = sc > 1.0005 ? `scale(${sc.toFixed(4)})` : 'none';
+        held.dataset.theme = z > 0.85 ? 'dark' : 'light';
+      }
+    }
 
-    // work covers drift inside their prints as they pass
+    /* craft: wave and floor follow the scroll instead of running on their own */
+    const crr = craft.getBoundingClientRect();
+    if (crr.bottom > 0 && crr.top < VH && motion) {
+      const off = -crr.top;
+      if (wave) wave.style.transform = `translate3d(${(-(off * 0.15) % (wave.clientWidth / 2)).toFixed(1)}px,0,0)`;
+      if (floorTrack) floorTrack.style.transform = `translate3d(${(-((off * 0.35 + 4000) % (floorTrack.scrollWidth / 2))).toFixed(1)}px,0,0)`;
+    }
+
+    /* work covers drift inside their prints */
     if (motion) {
       for (const img of liveCovers) {
         const r = img.parentElement.getBoundingClientRect();
@@ -484,59 +613,96 @@ async function start() {
       }
     }
 
-    const hr = hero.getBoundingClientRect();
+    /* journey DOM: hero fades, captions arrive with their prints */
+    const jr = journey.getBoundingClientRect();
+    const journeyOn = jr.bottom > 0;
+    let plate = { index: -1, u: 0 };
+    if (J.pinned && journeyOn) {
+      // each block fades on its own, so the blended text inside stays readable
+      heroParts.forEach((el, i) => {
+        const a = 1 - smooth(0.03 + i * 0.025, 0.36 + i * 0.025, s);
+        el.style.opacity = a.toFixed(3);
+        el.style.transform = a > 0.999 ? '' : `translate3d(0, ${(-(1 - a) * (50 + i * 14)).toFixed(1)}px, 0)`;
+      });
+      heroContent.style.visibility = s > 0.6 ? 'hidden' : '';
+      cue.style.opacity = (1 - smooth(0.02, 0.2, s)).toFixed(3);
+      rail.style.opacity = smooth(1.7, 2.1, s).toFixed(3);
+    }
+
     const cr = contact.getBoundingClientRect();
-    const heroOn = hr.bottom > 0;
     const contactOn = cr.top < VH;
-    canPick = !dlg().open && ((heroOn && hr.bottom > VH * 0.45) || cr.top < VH * 0.35);
-    if ((!heroOn && !contactOn) || dlg().open) return;
+    canPick = !dlg().open && ((journeyOn && jr.bottom > VH * 0.5) || cr.top < VH * 0.35);
+    if (!scene || (!journeyOn && !contactOn) || dlg().open) return;
 
     const intro = introStart == null ? 0 : motion ? easeOut((now - introStart) / 2400) : 1;
-    if (motion) drift += dt * 0.05;
-    const inContact = contactOn && !heroOn;
+    const inContact = contactOn && !journeyOn;
+    // the canvas lives inside whichever section shows it, so text there can blend with it
+    const home = inContact ? contact : pin;
+    if (glCanvas.parentNode !== home) home.prepend(glCanvas);
 
-    // the spiral lives inside its stage, so it never crosses the text column
+    // the spiral sits in its stage, never across the text
     const L = scene.layout;
     const stage = (inContact ? contactStage : heroStage).getBoundingClientRect();
     const slot = (inContact ? contactSlot : heroSlot).getBoundingClientRect();
     const wpp = L.worldPerPx;
     const half1 = (L.R + L.wide[0] / 2) / wpp;
-    const room = stage.width + Math.max(0, VW - stage.right) * 0.9; // it may bleed off the far edge, never into the text
+    const room = stage.width + Math.max(0, VW - stage.right) * 0.9;
     const S = clamp(room / (2 * half1), 0.6, 1.15);
     const cxPx = stage.width >= 2 * half1 * S ? stage.left + stage.width / 2 : stage.left + half1 * S;
     st.scale = S;
     st.spiralX = (cxPx - VW / 2) * wpp;
     st.spiralY = (VH / 2 - (stage.top + stage.height / 2)) * wpp;
     st.nameRect = { x: slot.left, y: slot.top, w: slot.width, h: slot.height };
-    st.nameDrop = 0;
     st.lean = lean;
-    // stacked layouts: cards fade in below the text instead of rising behind it
-    st.clipTop = VW <= 1000 ? stage.top - 24 : -1e5;
+    st.clipTop = VW <= 1000 && s < 0.25 ? stage.top - 24 : -1e5;
 
     if (inContact) {
       const prog = clamp((VH - cr.top) / Math.max(1, cr.height));
       st.negative = true;
-      st.p = motion ? prog * 2.4 + drift : 0.4;
+      st.p = motion ? prog * 2.4 : 0.4;
       st.shadowAlpha = 0;
+      st.radius = 1;
       st.nameReveal = motion ? easeOut((VH - slot.top) / (slot.height * 1.6)) : 1;
     } else {
       st.negative = false;
-      st.p = motion ? -0.45 + (sm / VH) * 1.2 + drift : 0;
-      st.shadowAlpha = 1;
+      const open = easeIO(clamp(s - 1));
+      st.p = motion ? -0.45 + s * 1.6 + (J.pinned ? 0 : sm / VH) : 0;
+      st.shadowAlpha = 1 - open;
+      st.radius = 1 + open * 2.4;
       st.nameReveal = motion ? easeOut(((now - (introStart ?? now)) / 1000 - 0.25) / 1.4) : 1;
     }
     if (motion) {
       st.p -= (1 - intro) * 5.5;
-      st.radius = 0.35 + 0.65 * intro;
+      st.radius *= 0.35 + 0.65 * intro;
       st.spin = (1 - intro) * -1.2;
     } else {
-      st.radius = 1;
       st.spin = 0;
     }
     st.hover = hover;
     st.time = clock;
     liquid.update(dt, clock, !motion);
     scene.update(st);
+    plate = scene.updateJourney({
+      on: !inContact && J.pinned, s, motion, px: ptr.sx, py: ptr.sy, hover,
+      center: { x: st.spiralX, y: st.spiralY, S },
+    });
+
+    /* captions follow the active print */
+    const ai = J.pinned && !inContact ? plate.index : -1;
+    features.forEach((f, i) => {
+      const u = i === ai ? plate.u : i < ai ? 1 : 0;
+      const a = i === ai ? smooth(0.08, 0.3, u) * (1 - smooth(0.74, 0.94, u)) : 0;
+      const ty = ((0.5 - u) * 70).toFixed(1);
+      for (const part of f._parts || (f._parts = [...f.querySelectorAll('.feature__text, .feature__actions')])) {
+        part.style.opacity = J.pinned ? a.toFixed(3) : '';
+        part.style.transform = J.pinned ? `translate3d(0, ${ty}px, 0)` : '';
+      }
+      f.classList.toggle('is-active', a > 0.5);
+    });
+    if (ai !== activeF) {
+      activeF = ai;
+      ticks.forEach((t, i) => t.classList.toggle('is-on', i === ai));
+    }
     scene.render();
   }
   requestAnimationFrame(frame);

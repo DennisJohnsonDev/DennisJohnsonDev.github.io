@@ -617,6 +617,261 @@ export function createScene(canvas, { reduced, mobile }) {
     }
   }
 
+  /* ───────── the journey: portrait, fly-through prints, kinetic type, drifting covers ───────── */
+  const texLoader = new THREE.TextureLoader();
+  const PAPER_FOG = new THREE.Color('#E8E9EC');
+
+  const portrait = new THREE.Mesh(planeGeo, cardMaterial(1));
+  portrait.rotation.order = 'YXZ';
+  portrait.renderOrder = 2;
+  portrait.material.uniforms.uBend.value = 0.035;
+  portrait.material.uniforms.uFogAmt.value = 0;
+  portrait.visible = false;
+  scene.add(portrait);
+  let portraitAspect = 0.8;
+  function setPortrait(src) {
+    texLoader.load(src, (t) => {
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = Math.min(8, maxAniso);
+      portraitAspect = t.image.width / t.image.height;
+      portrait.material.uniforms.uTex.value = t;
+    });
+  }
+
+  function textMesh(lines, weight = 700) {
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    const size = 300;
+    const track = -0.05;
+    ctx.font = `${weight} ${size}px "Mona Sans"`;
+    const widths = lines.map((s) => ctx.measureText(s).width + s.length * size * track);
+    const lh = size * 0.88;
+    c.width = Math.ceil(Math.max(...widths) + size * 0.2);
+    c.height = Math.ceil(lh * (lines.length - 1) + size * 1.02);
+    ctx.font = `${weight} ${size}px "Mona Sans"`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * track}px`;
+    ctx.fillStyle = '#fff';
+    lines.forEach((s, i) => {
+      const w = ctx.measureText(s).width;
+      ctx.fillText(s, (c.width - w) / 2, size * 0.8 + i * lh);
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = Math.min(8, maxAniso);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: QUAD_VERT,
+      fragmentShader: NAME_FRAG,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        ...shared,
+        uTex: { value: tex },
+        uColor: { value: new THREE.Color('#0B0B0C') },
+        uOpacity: { value: 1 },
+        uMaskMode: { value: 0 },
+        uClip: { value: 1 },
+      },
+    });
+    const m = new THREE.Mesh(quadGeo, mat);
+    m.renderOrder = 4;
+    m.visible = false;
+    m.userData.aspect = c.width / c.height;
+    scene.add(m);
+    return m;
+  }
+
+  let selectedType = null;
+  const plates = [];
+  const plateTitles = [];
+  function setFeatured(list, label) {
+    selectedType = textMesh(label, 760);
+    list.forEach(({ k, canvas, name }) => {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = Math.min(8, maxAniso);
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      const m = new THREE.Mesh(planeGeo, cardMaterial(0));
+      m.rotation.order = 'YXZ';
+      m.renderOrder = 2;
+      const u = m.material.uniforms;
+      u.uTex.value = t;
+      u.uBend.value = 0.05;
+      u.uFog.value.set(9, 46);
+      u.uFogAmt.value = 0.92;
+      u.uFogColor.value.copy(PAPER_FOG);
+      m.userData.project = k;
+      m.visible = false;
+      scene.add(m);
+      plates.push(m);
+      plateTitles.push(textMesh([name], 760));
+    });
+  }
+
+  const DEBRIS = mobile ? 12 : 18;
+  const debris = [];
+  for (let i = 0; i < DEBRIS; i++) {
+    const m = new THREE.Mesh(planeGeo, cardMaterial(0));
+    m.rotation.order = 'YXZ';
+    m.renderOrder = 1;
+    const u = m.material.uniforms;
+    u.uBend.value = 0.08;
+    u.uFog.value.set(6, 40);
+    u.uFogAmt.value = 0.94;
+    u.uFogColor.value.copy(PAPER_FOG);
+    m.visible = false;
+    scene.add(m);
+    debris.push(m);
+  }
+
+  const J = { zFirst: -14, gap: 13 };
+  const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const tanBase = Math.tan(THREE.MathUtils.degToRad(15));
+  const lookTarget = new THREE.Vector3();
+  const plateInfo = { index: -1, u: 0 };
+
+  /* s: journey position in units: 0–1 dolly zoom, 1–2 fly through the spiral, 2… one unit per print */
+  function updateJourney(js) {
+    const on = js && js.on;
+    portrait.visible = !!on;
+    if (selectedType) selectedType.visible = false;
+    plates.forEach((m, i) => { m.visible = false; plateTitles[i].visible = false; });
+    debris.forEach((m) => { m.visible = false; });
+    if (!on) {
+      camera.fov = 30;
+      camera.position.set(0, 0, L.camZ);
+      camera.lookAt(0, 0, 0);
+      camera.updateProjectionMatrix();
+      plateInfo.index = -1;
+      return plateInfo;
+    }
+
+    const s = js.s;
+    const nF = plates.length;
+    const z0 = L.camZ;
+    const aspect = L.w / L.h;
+    const wideLayout = aspect > 1.15;
+
+    // camera: dolly zoom, then a rush forward, then a slow glide past each print
+    let cz, fov;
+    const fovA = 2 * THREE.MathUtils.radToDeg(Math.atan(tanBase / 0.5));
+    if (s <= 1) {
+      const e = easeIO(clamp01(s));
+      cz = z0 + (z0 * 0.5 - z0) * e;
+      fov = 2 * THREE.MathUtils.radToDeg(Math.atan(tanBase * z0 / cz));
+    } else if (s <= 2) {
+      const e = easeIO(clamp01(s - 1));
+      cz = z0 * 0.5 + (J.zFirst + 12 - z0 * 0.5) * e;
+      fov = fovA + (42 - fovA) * e;
+    } else {
+      const x = Math.min(s - 2, nF - 0.0001);
+      const i = Math.floor(x), u = x - i;
+      cz = J.zFirst - i * J.gap + 12 - J.gap * (u + 0.12 * Math.sin(2 * Math.PI * u));
+      fov = 42;
+      plateInfo.index = i;
+      plateInfo.u = u;
+    }
+    if (s < 2) { plateInfo.index = -1; plateInfo.u = 0; }
+    const sway = js.motion ? 1 : 0;
+    const cx = js.px * 0.32 * sway, cy = js.py * 0.22 * sway;
+    camera.position.set(cx, cy, cz);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    let lookX = cx * 0.55;
+    if (plateInfo.index >= 0 && wideLayout) {
+      const side = plateInfo.index % 2 === 0 ? 1 : -1;
+      lookX += side * 0.35 * Math.sin(Math.PI * plateInfo.u);
+    }
+    lookTarget.set(lookX, cy * 0.55, cz - 10);
+    camera.lookAt(lookTarget);
+
+    // the portrait sits in the spiral's heart, then falls away as we fly through
+    const c = js.center;
+    const pw = 2.05 * c.S, ph = pw / portraitAspect;
+    const fall = easeIO(clamp01(s - 1));
+    portrait.position.set(c.x, c.y - fall * 4.2 * c.S, -fall * 1.5);
+    portrait.rotation.set(fall * 1.15, js.motion ? js.px * 0.12 : 0, 0);
+    portrait.scale.set(pw, ph, 1);
+    portrait.material.uniforms.uSize.value.set(pw, ph);
+    portrait.material.uniforms.uMaskMode.value = 1;
+
+    // giant type we fly through
+    const tanF = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+    // fixed world size, so it really grows as we approach and passes beyond the viewer
+    if (selectedType && s > 0.45 && cz > -5.2) {
+      const z = -5;
+      const w = 2 * (z0 - z) * tanBase * aspect * (wideLayout ? 0.62 : 0.95);
+      selectedType.visible = true;
+      selectedType.position.set(0, 0, z);
+      selectedType.scale.set(w, w / selectedType.userData.aspect, 1);
+      selectedType.material.uniforms.uOpacity.value = clamp01((s - 0.45) / 0.45) * clamp01((cz - z - 0.6) / 2.4);
+    }
+
+    // the featured prints
+    const visW = (d) => 2 * d * Math.tan(THREE.MathUtils.degToRad(21)) * aspect;
+    plates.forEach((m, i) => {
+      const z = J.zFirst - i * J.gap;
+      if (z > cz + 0.5 || cz - z > 60) return;
+      const side = i % 2 === 0 ? 1 : -1;
+      let w, x, y;
+      if (wideLayout) { w = Math.min(3.5, visW(5.5) * 0.48); x = side * Math.min(1.7, visW(5.5) * 0.26); y = 0; }
+      else { w = visW(5.5) * 0.88; x = 0; y = 0.62 * (aspect < 0.7 ? 1.4 : 1); }
+      const h = w * 0.75;
+      const local = clamp01((J.zFirst - i * J.gap + 12 - cz) / J.gap);
+      m.visible = true;
+      m.position.set(x, y, z);
+      m.rotation.set((local - 0.5) * -0.12, (wideLayout ? -side * 0.3 : 0) + (local - 0.5) * 0.3, 0);
+      m.scale.set(w, h, 1);
+      m.material.uniforms.uSize.value.set(w, h);
+      m.material.uniforms.uHover.value += ((js.hover === m.userData.project ? 1 : 0) - m.material.uniforms.uHover.value) * 0.15;
+
+      // each project's name, huge, behind its print; it arrives with the print and we fly through it
+      const t = plateTitles[i];
+      const tz = z - 3.4;
+      const tw = wideLayout ? w * 2.1 : visW(8.9) * 1.15;
+      const appear = clamp01((s - (2 + i - 0.45)) / 0.4);
+      t.visible = appear > 0 && tz < cz - 0.15;
+      // anchored to its print's side, so it stays clear of the caption
+      t.position.set(wideLayout ? x * 1.55 : 0, wideLayout ? 0 : -0.35, tz);
+      t.scale.set(tw, tw / t.userData.aspect, 1);
+      t.material.uniforms.uOpacity.value = 0.94 * appear * clamp01((cz - tz - 0.6) / 2.4);
+    });
+
+    // covers drifting around the flight path, for depth
+    if (s > 0.55 && textures.length) {
+      const spanZ = J.gap * nF + 10;
+      debris.forEach((m, i) => {
+        const a = i * 2.39996;
+        const r = (4.4 + ((i * 37) % 10) / 10 * 3.0) * (wideLayout ? 1 : 0.62);
+        const z = -4 - (i + 0.5) * (spanZ / DEBRIS);
+        if (z > cz - 0.4 || cz - z > 44) return;
+        const k = i % textures.length;
+        const [w0, h0] = sizeOf(k);
+        const sc = 0.55 + ((i * 53) % 10) / 10 * 0.35;
+        const w = w0 * sc, h = h0 * sc;
+        m.position.set(Math.cos(a) * r * aspect * 0.62, Math.sin(a) * r * 0.75, z);
+        // keep the caption's half of the screen clear
+        if (wideLayout && plateInfo.index >= 0) {
+          const captionSide = plateInfo.index % 2 === 0 ? -1 : 1;
+          tmpV.copy(m.position).project(camera);
+          if (Math.sign(tmpV.x) === captionSide && Math.abs(tmpV.x) > 0.06 && Math.abs(tmpV.y) < 0.85) return;
+        } else if (plateInfo.index >= 0) {
+          tmpV.copy(m.position).project(camera);
+          if (tmpV.y < 0.05) return; // captions sit in the lower half on narrow screens
+        }
+        m.visible = true;
+        m.rotation.set(Math.sin(a) * 0.35 + (cz - z) * 0.01, -Math.cos(a) * 0.55 + s * 0.06 * (i % 2 ? 1 : -1), 0);
+        m.scale.set(w, h, 1);
+        m.material.uniforms.uTex.value = textures[k];
+        m.material.uniforms.uSize.value.set(w, h);
+      });
+    }
+    return plateInfo;
+  }
+
   function render() { renderer.render(scene, camera); }
 
   // which card is under the pointer (front-facing, nearest)
@@ -625,7 +880,7 @@ export function createScene(canvas, { reduced, mobile }) {
   function pick(x, y) {
     ndc.set((x / L.w) * 2 - 1, -(y / L.h) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects(spiral.filter((m) => m.visible), false);
+    const hits = ray.intersectObjects([...spiral, ...plates].filter((m) => m.visible), false);
     for (const h of hits) {
       const m = h.object;
       const toCam = tmpV.copy(camera.position).sub(h.point);
@@ -643,5 +898,5 @@ export function createScene(canvas, { reduced, mobile }) {
     return { x: (tmpV.x * 0.5 + 0.5) * L.w, y: (1 - (tmpV.y * 0.5 + 0.5)) * L.h };
   }
 
-  return { renderer, resize, update, render, setCovers, buildName, pick, frontScreen, layout: L };
+  return { renderer, resize, update, render, setCovers, buildName, pick, frontScreen, setPortrait, setFeatured, updateJourney, layout: L };
 }

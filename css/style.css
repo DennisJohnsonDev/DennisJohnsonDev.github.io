@@ -84,7 +84,7 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
 .loader__count { font-variant-numeric: tabular-nums; font-size: clamp(48px, 9vw, 140px); line-height: 0.8; letter-spacing: -0.05em; font-stretch: 90%; }
 html.is-ready .loader { opacity: 0; visibility: hidden; }
 
-#gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
 html.over-card body { cursor: pointer; }
 
 /* ───────── buttons ───────── */
@@ -176,7 +176,7 @@ html.over-card body { cursor: pointer; }
   font-size: 13px; font-weight: 560; color: #9E9D99; mix-blend-mode: difference;
   display: flex; align-items: center; gap: 8px;
 }
-.stage__hint::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #E2E3E4; animation: pulse 2.4s var(--ease) infinite; }
+.stage__hint::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #E2E3E4; animation: pulse 2.4s var(--ease) 3; }
 @keyframes pulse { 50% { transform: scale(1.8); opacity: 0.4; } }
 @media (pointer: coarse) { .stage__hint { display: none; } }
 .name-slot { position: relative; flex: none; height: 13vw; }
@@ -263,7 +263,7 @@ html.over-card body { cursor: pointer; }
 /* ───────── craft: the dark room ───────── */
 .craft { background: var(--ink); color: var(--paper); overflow: hidden; padding-top: clamp(120px, 18vh, 200px); }
 .craft .eyebrow { color: var(--muted-dark); }
-.wave { position: absolute; top: -1px; left: 0; width: 200%; height: clamp(40px, 6vw, 80px); max-width: none !important; fill: var(--paper); animation: wave 16s linear infinite; }
+.wave { position: absolute; top: -1px; left: 0; width: 200%; height: clamp(40px, 6vw, 80px); max-width: none !important; fill: var(--paper); will-change: transform; }
 @keyframes wave { to { transform: translateX(-50%); } }
 .crafts { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(20px, 3vw, 48px); }
 .craft__item, .crafts li { position: relative; padding: 26px 0 30px; border-top: 1px solid var(--line-dark); }
@@ -278,7 +278,7 @@ html.over-card body { cursor: pointer; }
   mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
 }
 .floor::after { content: ''; position: absolute; left: 0; right: 0; top: 58%; height: 1px; background: rgba(236, 237, 239, 0.16); }
-.floor__track { display: flex; gap: clamp(18px, 2vw, 34px); width: max-content; padding-top: clamp(18px, 2vw, 30px); animation: marquee 70s linear infinite; }
+.floor__track { display: flex; gap: clamp(18px, 2vw, 34px); width: max-content; padding-top: clamp(18px, 2vw, 30px); will-change: transform; }
 .floor:hover .floor__track { animation-play-state: paused; }
 .floor__track img {
   height: clamp(110px, 11vw, 150px); width: auto; border: 5px solid var(--print);
@@ -483,3 +483,123 @@ html.over-card body { cursor: pointer; }
   .project__bar { grid-template-columns: auto 1fr auto; gap: 10px; }
   .project__idx { justify-self: center; }
 }
+
+
+/* ═════════════════════════ the journey ═════════════════════════
+   A pinned stage: the hero, then a camera flight past the featured work. */
+.journey { position: relative; }
+.journey__pin { position: sticky; top: 0; height: var(--vh, 100vh); overflow: hidden; }
+.journey__pin .hero { min-height: 0; height: 100%; }
+.journey__anchor { position: absolute; left: 0; width: 1px; height: 1px; pointer-events: none; }
+
+.hero__hello {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 2.4vw, 40px); font-weight: 560; font-style: italic; letter-spacing: -0.03em;
+}
+.hero__title { font-size: clamp(36px, 4.4vw, 80px); }
+.hero__notes { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; font-weight: 540; color: #9E9D99; }
+.hero__notes li { display: flex; align-items: center; gap: 8px; }
+.hero__notes li::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* the greeting and headline arrive in pieces */
+.char { display: inline-block; }
+.word { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.word > span { display: inline-block; }
+html:not(.motion-off) .char { opacity: 0; transform: translateY(0.55em) rotate(10deg); }
+html:not(.motion-off) .word > span { transform: translateY(105%); }
+html.is-loaded:not(.motion-off) .char { animation: charIn 0.9s var(--ease) forwards; animation-delay: calc(var(--i) * 38ms + 200ms); }
+html.is-loaded:not(.motion-off) .word > span { animation: wordIn 1s var(--ease) forwards; animation-delay: calc(var(--i) * 55ms + 420ms); }
+@keyframes charIn { to { opacity: 1; transform: none; } }
+html.is-settled .char, html.is-settled .word > span { animation: none !important; opacity: 1 !important; transform: none !important; }
+@keyframes wordIn { to { transform: none; } }
+
+.scroll-cue {
+  position: absolute; right: var(--pad); bottom: calc(var(--name-h, 13vw) + 26px); margin: 0;
+  display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600;
+}
+.scroll-cue::after { content: ''; width: 1px; height: 38px; background: currentColor; transform-origin: top; animation: cue 1.8s var(--ease) 4; }
+@keyframes cue { 0% { transform: scaleY(0); } 60% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
+
+.feature-rail {
+  position: absolute; left: 50%; bottom: calc(var(--pad) + 4px); transform: translateX(-50%);
+  display: flex; gap: 10px; opacity: 0; pointer-events: none;
+}
+.rail__tick { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 46px; }
+.rail__tick::before { content: ''; width: 100%; height: 2px; border-radius: 2px; background: rgba(10, 10, 11, 0.2); transition: background-color 0.3s; }
+.rail__tick em { font-style: normal; font-size: 12px; font-weight: 640; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rail__tick.is-on::before { background: var(--ink); }
+.rail__tick.is-on em { color: var(--ink); }
+
+.features { position: absolute; inset: 0; pointer-events: none; }
+.features__list { list-style: none; margin: 0; padding: 0; }
+.feature { position: absolute; top: var(--bar); bottom: 70px; left: var(--pad); width: min(34rem, 40vw); display: flex; align-items: center; }
+.feature--right { left: auto; right: var(--pad); }
+.feature__cover { display: none; }
+.feature__text, .feature__actions { opacity: 0; will-change: transform, opacity; }
+.feature.is-active .feature__actions { pointer-events: auto; }
+.feature__actions a { pointer-events: inherit; }
+.feature__link:focus-visible { opacity: 1; }
+.feature__idx { margin: 0; font-size: 14px; font-weight: 620; letter-spacing: 0.06em; color: #9E9D99; font-variant-numeric: tabular-nums; }
+.feature__name { margin: 10px 0 6px; font-size: clamp(42px, 5vw, 88px); font-weight: 690; font-stretch: 90%; letter-spacing: -0.05em; line-height: 0.92; }
+.feature__type { margin: 0; font-size: 16px; font-weight: 560; color: #9E9D99; }
+.feature__summary { margin: 18px 0 0; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.55; max-width: 30em; }
+.feature__actions { margin-top: 24px; }
+
+@media (max-aspect-ratio: 23/20) {
+  .feature, .feature--right { top: auto; bottom: 64px; left: var(--pad); right: var(--pad); width: auto; align-items: flex-end; }
+  .feature__name { font-size: clamp(34px, 8vw, 60px); }
+  .feature__summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px; }
+  .feature__actions { margin-top: 16px; }
+}
+
+/* short screens: keep the first screen inside the pinned stage */
+@media (max-height: 820px) and (min-width: 1001px) {
+  .hero__title { font-size: clamp(34px, 3.8vw, 64px); }
+  .hero__lead { margin-top: 14px; font-size: 17px; }
+  .hero__notes { margin-top: 14px; }
+  .hero__ctas { margin-top: 20px; }
+  .facts { margin-top: 22px; }
+}
+@media (max-height: 700px) and (min-width: 1001px) { .hero__notes, .facts { display: none; } }
+
+/* no motion, very short screens, or no WebGL: the same content as a calm page */
+.journey-static .journey__pin { position: relative; height: auto; overflow: visible; }
+.journey-static .journey__pin .hero { min-height: 100vh; min-height: 100svh; height: auto; }
+.journey-static .scroll-cue, .journey-static .feature-rail { display: none; }
+.journey-static .features { position: relative; inset: auto; pointer-events: auto; background: var(--paper); padding: clamp(60px, 10vh, 120px) var(--pad); }
+.journey-static .features__list { max-width: var(--max); margin: 0 auto; display: grid; gap: clamp(48px, 8vh, 96px); }
+.journey-static .feature { position: static; width: auto; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(20px, 4vw, 64px); align-items: center; }
+.journey-static .feature__cover { display: block; width: 100%; height: auto; padding: 8px; background: var(--print); box-shadow: 18px 26px 50px -24px rgba(10, 12, 18, 0.42); }
+.journey-static .feature__text, .journey-static .feature__actions { opacity: 1; transform: none; }
+.journey-static .feature__summary { display: block; }
+
+/* ═════════════════════════ the zoom line ═════════════════════════ */
+.held { position: relative; background: var(--paper); }
+.held__pin { position: sticky; top: 0; height: var(--vh, 100vh); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.held__text {
+  margin: 0; padding: 0 var(--pad);
+  font-size: clamp(64px, 16vw, 300px); font-weight: 800; font-stretch: 92%; letter-spacing: -0.055em; line-height: 0.88;
+  text-align: center; color: var(--ink);
+  will-change: transform;
+}
+.held__line { display: block; opacity: var(--rise, 1); transform: translateY(calc((1 - var(--rise, 1)) * 45%)); }
+.motion-off .held { padding: 18vh 0; }
+.motion-off .held__pin { position: relative; height: auto; }
+
+.contact { padding-top: calc(var(--bar) + clamp(48px, 9vh, 110px)); }
+
+/* phones */
+@media (max-width: 760px) {
+  .journey__pin .hero { padding-top: calc(var(--bar) + 14px); }
+  .journey__pin .hero__grid { grid-template-rows: auto 1fr; }
+  .journey__pin .stage { min-height: 0; }
+  .hero__hello { font-size: 26px; }
+  .hero__title { font-size: clamp(32px, 9.4vw, 44px); }
+  .hero__lead { font-size: 15.5px; margin-top: 12px; }
+  .journey__pin .hero__notes, .journey__pin .facts { display: none; }
+  .scroll-cue { display: none; }
+  .feature-rail { top: calc(var(--bar) + 12px); bottom: auto; }
+  .rail__tick { width: 34px; }
+  .feature, .feature--right { bottom: 28px; }
+}
+@media (max-width: 760px) and (max-height: 700px) { .hero__lead { display: none; } }

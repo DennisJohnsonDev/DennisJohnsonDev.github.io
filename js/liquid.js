@@ -14,6 +14,7 @@ export class Liquid {
     for (let i = 0; i < LIQUID_POINTS; i++) this.pts.push({ x, y });
     this.target = { x, y };
     this.lastMove = -10;
+    this.lastInput = 0;
     this.hasPointer = false;
     this.pressed = false;
     this.radii = new Float32Array(LIQUID_POINTS);
@@ -25,15 +26,18 @@ export class Liquid {
 
   resize() {
     this.scale = Math.min(1.15, Math.max(0.62, Math.min(innerWidth, innerHeight) / 860));
-    this.home = { x: innerWidth * (innerWidth > 760 ? 0.62 : 0.55), y: innerHeight * 0.4 };
+    this.home = { x: innerWidth * (innerWidth > 760 ? 0.62 : 0.7), y: innerHeight * (innerWidth > 760 ? 0.4 : 0.7) };
   }
 
   pointer(x, y, t) {
     this.target.x = x;
     this.target.y = y;
     this.lastMove = t;
+    this.lastInput = t;
     this.hasPointer = true;
   }
+
+  poke(t) { this.lastInput = t; }
 
   release() {
     this.hasPointer = false;
@@ -41,9 +45,11 @@ export class Liquid {
 
   update(dt, t, reduced) {
     dt = Math.min(dt, 1 / 20);
-    const idle = this.hasPointer ? Math.min(1, Math.max(0, (t - this.lastMove - 1.1) / 1.8)) : 1;
+    // it wanders when left alone, then settles: nothing moves on its own for more than ~5 s
+    const settle = Math.min(1, Math.max(0, (this.lastInput + 6 - t) / 1.5));
+    const idle = (this.hasPointer ? Math.min(1, Math.max(0, (t - this.lastMove - 1.1) / 1.8)) : 1) * settle;
     const base = this.hasPointer ? this.target : this.home;
-    const amp = (this.hasPointer ? 46 : Math.min(innerWidth, innerHeight) * 0.16) * this.scale * (reduced ? 0.3 : 1);
+    const amp = (this.hasPointer ? 46 : Math.min(innerWidth, innerHeight) * 0.16) * this.scale * (reduced ? 0 : 1);
     const wx = (Math.sin(t * 0.37) * 0.7 + Math.sin(t * 0.83 + 1.3) * 0.3) * amp * idle;
     const wy = (Math.cos(t * 0.29) * 0.6 + Math.sin(t * 0.61 + 0.4) * 0.4) * amp * 0.8 * idle;
     const tx = base.x + wx, ty = base.y + wy;

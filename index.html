@@ -33,41 +33,50 @@
     <a class="bar__logo" href="#top" aria-label="Dennis Johnson, back to top">Dennis Johnson</a>
     <button class="bar__menu" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="bar__nav" id="nav" aria-label="Main">
-      <a href="#work">Work</a>
+      <a href="#featured">Work</a>
       <a href="#experience">Experience</a>
       <a href="#about">About</a>
       <a href="#contact">Contact</a>
     </nav>
     <div class="bar__actions">
-      <button class="bar__motion" id="motionBtn" type="button" aria-pressed="true" aria-label="Animations">Motion <span id="motionState" aria-hidden="true">on</span></button>
       <a class="pill pill--solid" href="assets/Dennis_Johnson_Resume.pdf" download>Résumé</a>
     </div>
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="hero" id="top" data-theme="light" aria-labelledby="heroTitle">
-      <div class="hero__grid">
-        <div class="hero__content">
-          <p class="eyebrow blend" id="heroEyebrow" aria-hidden="true"></p>
-          <h1 class="hero__title blend" id="heroTitle"></h1>
-          <p class="hero__lead blend blend--muted" id="heroLead"></p>
-          <div class="hero__ctas">
-            <a class="pill pill--solid pill--lg" href="#work">See my work</a>
-            <a class="pill pill--lg" href="#contact">Get in touch</a>
+    <section class="journey" id="top" data-theme="light" aria-labelledby="heroTitle">
+      <div class="journey__pin">
+        <div class="hero" id="hero">
+          <div class="hero__grid">
+            <div class="hero__content" id="heroContent">
+              <p class="hero__hello blend" id="heroHello" aria-hidden="true"></p>
+              <h1 class="hero__title blend" id="heroTitle"></h1>
+              <p class="hero__lead blend blend--muted" id="heroLead"></p>
+              <ul class="hero__notes blend" id="heroNotes"></ul>
+              <div class="hero__ctas">
+                <a class="pill pill--solid pill--lg" href="#featured">See my work</a>
+                <a class="pill pill--lg" href="#contact">Get in touch</a>
+              </div>
+              <dl class="facts blend" id="heroFacts"></dl>
+            </div>
+            <div class="stage" id="heroStage" aria-hidden="true"></div>
           </div>
-          <dl class="facts blend" id="heroFacts"></dl>
+          <div class="name-slot" id="heroName" aria-hidden="true"><span>Dennis Johnson</span></div>
         </div>
-        <div class="stage" id="heroStage" aria-hidden="true">
-          <p class="stage__hint">Drag your cursor around · click a card to open it</p>
+        <p class="scroll-cue blend blend--muted" id="scrollCue" aria-hidden="true"><span>Scroll to fly through my work</span></p>
+        <div class="feature-rail" id="featureRail" aria-hidden="true"></div>
+        <div class="features" aria-labelledby="featuredTitle">
+          <h2 class="sr-only" id="featuredTitle">Featured work</h2>
+          <ol class="features__list" id="featureList"></ol>
         </div>
       </div>
-      <div class="name-slot" id="heroName" aria-hidden="true"><span>Dennis Johnson</span></div>
+      <div class="journey__anchor" id="featured" tabindex="-1" aria-hidden="true"></div>
     </section>
 
     <section class="work section" id="work" data-theme="light" aria-labelledby="workTitle">
       <div class="section__head">
-        <p class="eyebrow">01 — Selected work</p>
-        <h2 class="rise section__title" id="workTitle">Apps and packages I’ve built</h2>
+        <p class="eyebrow">01 — All work</p>
+        <h2 class="rise section__title" id="workTitle">Every app and package I’ve built</h2>
         <div class="filters" role="group" aria-label="Filter projects" id="filters"></div>
       </div>
       <ul class="grid" id="grid"></ul>
@@ -111,8 +120,13 @@
       </div>
     </section>
 
+    <section class="held" id="held" aria-label="Made to be held.">
+      <div class="held__pin">
+        <p class="held__text" id="heldText" aria-hidden="true"></p>
+      </div>
+    </section>
+
     <section class="contact" id="contact" data-theme="dark" aria-labelledby="contactTitle">
-      <svg class="wave wave--contact" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H2880 V40 Q2520 0 2160 40 T1440 40 T720 40 T0 40 Z"/></svg>
       <div class="contact__grid">
         <div class="contact__content">
           <p class="eyebrow blend">05 — Contact</p>

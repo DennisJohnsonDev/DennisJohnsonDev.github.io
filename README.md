@@ -1,6 +1,6 @@
 # Dennis Johnson — Portfolio
 
-A one-page portfolio. The first screen has a clear headline and your work spinning past in a 3D spiral, with a glossy liquid following the cursor. Below it, everything is plain and easy to scan: a filterable grid of work with a case study for each project, experience, craft, about, and a contact screen that returns the first one in negative.
+A one-page portfolio built as one journey. Your photo sits inside a spiral of project prints; scrolling dolly-zooms the camera, flies it through the opening spiral and the words “Selected work”, then glides past five featured projects, each with its name in giant type behind it. Below that: every project in a filterable grid with a case study each, experience, craft, about, and a line that zooms through the letter “l” of *held* into a dark contact screen.
 
 Plain HTML, CSS and JavaScript. No build step, no paid tools, no accounts besides GitHub.
 
@@ -72,10 +72,11 @@ GitHub rebuilds the site in about a minute. Browsers may keep the old version fo
 - Native scrolling (no scroll hijacking), a skip link, landmarks and one heading outline.
 - Every project is a real link: `#/work/allevents` opens its case study, and the browser’s Back button closes it.
 - Keyboard: everything is reachable with Tab; Esc closes a case study or the mobile menu; focus returns to where you were.
-- A **Motion on/off** switch in the header. It starts off when the system asks for reduced motion and remembers your choice.
+- Motion follows the system’s **Reduce motion** setting: with it on, the journey becomes a calm, normal page (same content, no camera flight, no zoom). Nothing animates on its own for more than about 5 seconds; everything else moves only as you scroll.
+- In the fly-through, tabbing to a featured project’s “View case study” flies the camera to it.
 - Text meets WCAG AA contrast; the 3D canvas is decorative and hidden from screen readers.
 
-To add a filter group, give projects a `group` (for example `'Open source'`).
+To add a filter group, give projects a `group` (for example `'Open source'`). To put a project in the 3D fly-through, give it `featured: true` (five works best).
 
 ## Notes
 

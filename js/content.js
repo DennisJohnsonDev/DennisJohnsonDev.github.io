@@ -10,9 +10,11 @@ export const site = {
   name: { first: 'Dennis', last: 'Johnson' },
   role: 'Software Engineer — Flutter',
 
-  // The first screen: a headline, a short lead, and quick facts.
-  headline: 'I build iOS & Android apps used by 20M+ people.',
-  lead: 'Software engineer at AllEvents, working in Flutter. I own the mobile apps end to end: architecture, native plugins, performance and every store release.',
+  // The first screen: a greeting, a headline, a short lead, a few personal notes, and quick facts.
+  greeting: 'Hi, I’m Dennis.',
+  headline: 'I build the apps 20M+ people carry every day.',
+  lead: 'Software engineer at AllEvents. I turn loosely defined ideas into Flutter apps people enjoy and come back to, from architecture and native plugins to every store release.',
+  notes: ['Experience First Builder award, 2026', 'Open-source author on pub.dev', 'From Kerala, building in Ahmedabad'],
   facts: [
     { value: '20M+', label: 'people use my apps' },
     { value: '99.9%', label: 'crash-free sessions' },
@@ -35,8 +37,12 @@ export const site = {
     { label: 'Résumé', value: 'Download PDF', href: 'assets/Dennis_Johnson_Resume.pdf' },
   ],
 
+  // Heading the camera flies through before the featured projects.
+  featuredLabel: ['Selected', 'work'],
+
   /*
    * PROJECTS — twelve is ideal for the spiral, but any number works.
+   *  featured: true  puts a project in the 3D fly-through (five works best)
    *  shape:  'wide' (4:3) or 'square'
    *  cover:  how the cover is drawn —
    *          { layout: 'phones', shots: [...] }  screenshots in phone frames (1–3)
@@ -48,6 +54,7 @@ export const site = {
   projects: [
     {
       id: 'allevents',
+      featured: true,
       group: 'AllEvents',
       name: 'AllEvents',
       type: 'Consumer app · iOS & Android',
@@ -71,6 +78,7 @@ export const site = {
     },
     {
       id: 'organizer',
+      featured: true,
       group: 'AllEvents',
       name: 'AllEvents Organizer',
       type: 'Organizer app · iOS & Android',
@@ -149,6 +157,7 @@ export const site = {
     },
     {
       id: 'workzora',
+      featured: true,
       group: 'Independent',
       name: 'WorkZora',
       type: 'Solo product · Flutter + NestJS',
@@ -170,6 +179,7 @@ export const site = {
     },
     {
       id: 'themeswitcher',
+      featured: true,
       group: 'Open source',
       name: 'Theme Switcher+',
       type: 'Open-source package · pub.dev',
@@ -210,6 +220,7 @@ export const site = {
     },
     {
       id: 'wellnest',
+      featured: true,
       group: 'Independent',
       name: 'Wellnest',
       type: 'Product prototype · Flutter',
@@ -302,10 +313,11 @@ export const site = {
     { name: 'Backends', line: 'NestJS, PostgreSQL, Prisma, Docker, Cloud Run.' },
   ],
 
-  // The About heading.
-  held: 'Made to be held.',
+  // The line the page zooms through before Contact. The letter in [ ] is the one it dives into.
+  held: ['Made to', 'be he[l]d.'],
 
   about: {
+    title: 'Where engineering, design and product meet.',
     lead: 'I build the apps people carry around all day.',
     paragraphs: [
       'I’m a software engineer building AllEvents, a global event-discovery platform serving 20M+ people across 40,000+ cities. I own the mobile experience end to end — architecture, development, performance and releases — working mostly in Flutter and Dart.',

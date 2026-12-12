@@ -95,7 +95,7 @@ vec3 inkColor(vec2 c) {
 void main() {
   vec2 c = cssCoord();
   float dark = max(inkMask(c, 0.8), uNeg);
-  vec3 col = mix(paperColor(c), inkColor(c), dark);
+  vec3 col = dark < 0.001 ? paperColor(c) : dark > 0.999 ? inkColor(c) : mix(paperColor(c), inkColor(c), dark);
 
   if (uLiquid > 0.001 && c.x > uBox.x && c.x < uBox.z && c.y > uBox.y && c.y < uBox.w) {
     // soft shadow on the paper, to the lower right
@@ -788,6 +788,8 @@ export function createScene(canvas, { reduced, mobile }) {
     lookTarget.set(lookX, cy * 0.55, cz - 10);
     camera.lookAt(lookTarget);
 
+    nameMat.uniforms.uOpacity.value *= clamp01((cz - 0.8) / 3);
+
     // the portrait sits in the spiral's heart, then falls away as we fly through
     const c = js.center;
     const pw = 2.05 * c.S, ph = pw / portraitAspect;
@@ -847,21 +849,29 @@ export function createScene(canvas, { reduced, mobile }) {
         const a = i * 2.39996;
         const r = (4.4 + ((i * 37) % 10) / 10 * 3.0) * (wideLayout ? 1 : 0.62);
         const z = -4 - (i + 0.5) * (spanZ / DEBRIS);
-        if (z > cz - 0.4 || cz - z > 44) return;
+        const depth = cz - z;
+        if (depth < 0.4 || depth > 46) return;
         const k = i % textures.length;
         const [w0, h0] = sizeOf(k);
         const sc = 0.55 + ((i * 53) % 10) / 10 * 0.35;
-        const w = w0 * sc, h = h0 * sc;
         m.position.set(Math.cos(a) * r * aspect * 0.62, Math.sin(a) * r * 0.75, z);
-        // keep the caption's half of the screen clear
-        if (wideLayout && plateInfo.index >= 0) {
-          const captionSide = plateInfo.index % 2 === 0 ? -1 : 1;
+        let g = clamp01((46 - depth) / 9); // grow in out of the fog
+        // ease away from the caption while a print is being read
+        if (plateInfo.index >= 0) {
+          const weight = Math.sin(Math.PI * plateInfo.u);
           tmpV.copy(m.position).project(camera);
-          if (Math.sign(tmpV.x) === captionSide && Math.abs(tmpV.x) > 0.06 && Math.abs(tmpV.y) < 0.85) return;
-        } else if (plateInfo.index >= 0) {
-          tmpV.copy(m.position).project(camera);
-          if (tmpV.y < 0.05) return; // captions sit in the lower half on narrow screens
+          let into;
+          if (wideLayout) {
+            const captionSide = plateInfo.index % 2 === 0 ? -1 : 1;
+            into = Math.max(0, tmpV.x * captionSide) * (1 - Math.max(0, (Math.abs(tmpV.y) - 0.75) / 0.2));
+          } else {
+            into = -tmpV.y + 0.05;
+          }
+          const t = clamp01(into / 0.3);
+          g *= 1 - weight * t * t * (3 - 2 * t);
         }
+        if (g < 0.02) return;
+        const w = w0 * sc * g, h = h0 * sc * g;
         m.visible = true;
         m.rotation.set(Math.sin(a) * 0.35 + (cz - z) * 0.01, -Math.cos(a) * 0.55 + s * 0.06 * (i % 2 ? 1 : -1), 0);
         m.scale.set(w, h, 1);
@@ -873,6 +883,12 @@ export function createScene(canvas, { reduced, mobile }) {
   }
 
   function render() { renderer.render(scene, camera); }
+  function setPixelRatio(dpr) {
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(L.w, L.h, false);
+    shared.uRes.value.set(L.w * dpr, L.h * dpr);
+    shared.uDpr.value = dpr;
+  }
 
   // which card is under the pointer (front-facing, nearest)
   const ray = new THREE.Raycaster();
@@ -898,5 +914,5 @@ export function createScene(canvas, { reduced, mobile }) {
     return { x: (tmpV.x * 0.5 + 0.5) * L.w, y: (1 - (tmpV.y * 0.5 + 0.5)) * L.h };
   }
 
-  return { renderer, resize, update, render, setCovers, buildName, pick, frontScreen, setPortrait, setFeatured, updateJourney, layout: L };
+  return { renderer, resize, update, render, setPixelRatio, setCovers, buildName, pick, frontScreen, setPortrait, setFeatured, updateJourney, layout: L };
 }

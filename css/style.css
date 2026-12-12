@@ -207,6 +207,11 @@ html.over-card body { cursor: pointer; }
 .bar.is-scrolled { background: rgba(236, 237, 239, 0.8); box-shadow: 0 1px 0 var(--line); }
 .bar[data-theme="dark"] { color: var(--paper); background: rgba(10, 10, 11, 0.55); }
 .bar[data-theme="dark"].is-scrolled { background: rgba(10, 10, 11, 0.74); box-shadow: 0 1px 0 var(--line-dark); }
+/* touch devices: a lighter glass, since blurring live 3D every frame is costly on phones */
+@media (pointer: coarse) {
+  .bar { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); background: rgba(236, 237, 239, 0.82); }
+  .bar[data-theme="dark"] { background: rgba(10, 10, 11, 0.8); }
+}
 .bar[data-theme="dark"] .pill--solid { background: var(--paper); color: var(--ink); border-color: var(--paper); }
 .bar__logo { font-weight: 680; font-size: 16px; text-decoration: none; letter-spacing: -0.01em; margin-right: auto; }
 .bar__nav { display: flex; gap: 4px; }
@@ -306,10 +311,13 @@ html.over-card body { cursor: pointer; }
   transition: transform 0.6s var(--ease), box-shadow 0.4s;
 }
 .card__frame { display: block; overflow: hidden; }
+/* the scroll drift (--py) follows instantly; only the hover zoom eases */
+@property --zoom { syntax: '<number>'; inherits: true; initial-value: 1.1; }
+.card { --zoom: 1.1; transition: --zoom 0.9s var(--ease); }
 .card__frame img {
   width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover;
-  transform: translate3d(0, var(--py, 0px), 0) scale(var(--zoom, 1.1));
-  transition: transform 0.9s var(--ease);
+  transform: translate3d(0, var(--py, 0px), 0) scale(var(--zoom));
+  backface-visibility: hidden;
 }
 .card:hover { --zoom: 1.16; }
 .card:hover .card__media { box-shadow: 22px 32px 50px -22px rgba(10, 12, 18, 0.5), 1px 2px 4px rgba(10, 12, 18, 0.08); }
@@ -500,7 +508,8 @@ html.over-card body { cursor: pointer; }
 .motion-off .reveal { opacity: 1; transform: none; transition: none; }
 .motion-off .wave, .motion-off .floor__track { animation: none; }
 .motion-off .card__media { transform: none !important; transition: box-shadow 0.2s; }
-.motion-off .card__frame img { transform: scale(1.0); transition: none; }
+.motion-off .card__frame img { transform: scale(1.0); }
+.motion-off .card { transition: none; }
 .motion-off .rise { transform: none; opacity: 1; transition: none; }
 .motion-off .stage__hint::before { animation: none; }
 .motion-off .project[open], .motion-off .project.is-closing { animation: none; }

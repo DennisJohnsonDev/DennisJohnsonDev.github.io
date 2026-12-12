@@ -418,7 +418,11 @@ function makeLoader() {
     progress(v, status) { target = Math.max(target, v); if (status) statusEl.textContent = status; },
     print(canvas, i, n) {
       const card = h('div', { class: 'loader__card', style: `--i:${i};--n:${n}` });
-      card.append(canvas);
+      const thumb = document.createElement('canvas');
+      thumb.width = 260;
+      thumb.height = Math.round(260 * canvas.height / canvas.width);
+      thumb.getContext('2d').drawImage(canvas, 0, 0, thumb.width, thumb.height);
+      card.append(thumb);
       deck.append(card);
     },
     // hold long enough for the prints to land, and let the counter reach 100
@@ -460,12 +464,17 @@ async function start() {
   const covers = [];
   const wideCovers = [];
   for (let k = 0; k < N; k++) {
-    covers.push(await composeCover(P[k], small ? 0.62 : 1));
-    wideCovers.push(await composeCover({ ...P[k], shape: 'wide' }, small ? 0.62 : 1, { withLabel: false }));
+    const [c, w] = await Promise.all([
+      composeCover(P[k], small ? 0.62 : 1),
+      composeCover({ ...P[k], shape: 'wide' }, small ? 0.62 : 1, { withLabel: false }),
+    ]);
+    covers.push(c);
+    wideCovers.push(w);
     loader.print(covers[k], k, N);
     loader.progress(0.1 + ((k + 1) / N) * 0.8, `Printing ${pad(k + 1)} / ${pad(N)} · ${P[k].name}`);
   }
-  wideCovers.forEach((c, k) => { coverURLs[k] = c.toDataURL('image/jpeg', 0.86); });
+  const toURL = (c) => new Promise((r) => c.toBlob((b) => r(b ? URL.createObjectURL(b) : c.toDataURL('image/jpeg', 0.86)), 'image/jpeg', 0.86));
+  (await Promise.all(wideCovers.map(toURL))).forEach((u, k) => { coverURLs[k] = u; });
   buildFeatures();
   buildWork();
   wireReveal();
@@ -512,14 +521,17 @@ async function start() {
   let clock = 0;
   let hover = -1;
   let canPick = false;
+  let pickPending = false, pickX = 0, pickY = 0, pickBlocked = false;
   const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
   addEventListener('pointermove', (e) => {
     ptr.x = (e.clientX / VW) * 2 - 1;
     ptr.y = -((e.clientY / VH) * 2 - 1);
     if (e.pointerType === 'mouse') {
       liquid.pointer(e.clientX, e.clientY, clock);
-      hover = scene && canPick && !e.target.closest(blockers) ? scene.pick(e.clientX, e.clientY) : -1;
-      root.classList.toggle('over-card', hover >= 0);
+      pickPending = true;
+      pickX = e.clientX;
+      pickY = e.clientY;
+      pickBlocked = !!e.target.closest(blockers);
     } else if (e.buttons || e.pressure > 0) {
       liquid.pointer(e.clientX, e.clientY, clock);
     }
@@ -533,6 +545,7 @@ async function start() {
   });
 
   const dprCap = () => Math.min(devicePixelRatio || 1, finePointer ? 1.75 : 1.5);
+  let dprFloor = 9; // lowered by the loop if the device struggles
   const nameLines = () => (innerWidth < 700 ? [site.name.first, site.name.last] : [`${site.name.first} ${site.name.last}`]);
   const slots = [$('#heroName'), $('#contactName')];
   const fitName = () => {
@@ -544,7 +557,7 @@ async function start() {
   const sizeAll = () => {
     VW = innerWidth; VH = innerHeight;
     sizeJourney();
-    if (scene) { scene.resize(VW, VH, dprCap()); fitName(); }
+    if (scene) { scene.resize(VW, VH, Math.min(dprCap(), dprFloor)); fitName(); }
     liquid.resize();
   };
   sizeAll();
@@ -556,11 +569,18 @@ async function start() {
   let rt;
   addEventListener('resize', () => {
     clearTimeout(rt);
-    rt = setTimeout(() => { if (innerWidth !== VW || Math.abs(innerHeight - VH) > 140) sizeAll(); }, 150);
+    rt = setTimeout(() => {
+      if (innerWidth !== VW || Math.abs(innerHeight - VH) > 140) sizeAll();
+      else if (scene && innerHeight !== scene.layout.h) { scene.resize(innerWidth, innerHeight, Math.min(dprCap(), dprFloor)); liquid.resize(); }
+    }, 120);
   });
   document.fonts?.ready.then(() => { fitName(); measureHeld(); });
 
-  /* ───── the loop ───── */
+  /* ───── the loop ─────
+     Each frame reads every rect first, then writes, and only writes what changed,
+     so the browser never has to lay the page out twice in one frame. When nothing is
+     moving the canvas is left alone, and if a device can't keep up the canvas quietly
+     drops to a lower resolution instead of stuttering. */
   const journey = $('#top');
   const pin = $('.journey__pin');
   const glCanvas = $('#gl');
@@ -573,7 +593,7 @@ async function start() {
   const heroContent = $('#heroContent');
   const heroParts = [...heroContent.children];
   const cue = $('#scrollCue');
-  const features = $$('.feature');
+  const features = $$('.feature').map((f) => ({ el: f, parts: [...f.querySelectorAll('.feature__text, .feature__actions')] }));
   const ticks = $$('.rail__tick');
   const rail = $('#featureRail');
   const heroStage = $('#heroStage'), contactStage = $('#contactStage');
@@ -584,6 +604,26 @@ async function start() {
     if (en.isIntersecting) liveCovers.add(en.target); else liveCovers.delete(en.target);
   }));
   $$('.card__frame img').forEach((i) => coverIO.observe(i));
+
+  // widths that only change on resize
+  let barH = bar.offsetHeight, waveHalf = wave ? wave.clientWidth / 2 : 1, floorHalf = floorTrack ? floorTrack.scrollWidth / 2 : 1;
+  addEventListener('resize', () => setTimeout(() => {
+    barH = bar.offsetHeight;
+    waveHalf = wave ? wave.clientWidth / 2 : 1;
+    floorHalf = floorTrack ? floorTrack.scrollWidth / 2 : 1;
+  }, 200));
+
+  // write a style or attribute only when its value changes
+  const memo = new WeakMap();
+  const put = (el, prop, val) => {
+    let m = memo.get(el);
+    if (!m) memo.set(el, (m = {}));
+    if (m[prop] === val) return;
+    m[prop] = val;
+    if (prop[0] === '-') el.style.setProperty(prop, val);
+    else el.style[prop] = val;
+  };
+  const putAttr = (el, name, val) => { if (el.getAttribute(name) !== val) el.setAttribute(name, val); };
 
   const st = {
     time: 0, p: 0, spiralX: 0, spiralY: 0, radius: 1, spin: 0, spiralOn: true, shadowAlpha: 1,
@@ -597,34 +637,60 @@ async function start() {
   let lean = 0;
   let lastActive = '';
   let activeF = -2;
+  let lastInput = 0;
+  let forceFrames = 4;
+  let lastRendered = -1;
+  const intervals = [];
+  let dpr = scene ? Math.min(dprCap(), dprFloor) : 1;
+  addEventListener('scroll', () => { lastInput = clock; }, { passive: true });
+  addEventListener('pointermove', () => { lastInput = clock; }, { passive: true });
+  addEventListener('resize', () => { forceFrames = 6; });
+  reduceQuery.addEventListener?.('change', () => { forceFrames = 6; });
 
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     clock = (now - t0) / 1000;
-    J.start = absTop(journey);
+    const y = scrollY;
 
-    const prevSm = sm;
-    sm += (scrollY - sm) * (motion ? 1 - Math.exp(-dt * 8) : 1);
-    const vel = (sm - prevSm) / Math.max(dt, 1e-3);
-    lean += ((motion ? clamp(vel * 0.0002, -0.28, 0.28) : 0) - lean) * (1 - Math.exp(-dt * 6));
-    ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 3));
-    ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 3));
-
-    /* header: theme under it, active link */
-    const probe = bar.offsetHeight / 2;
+    /* ── read ── */
+    const probe = barH / 2;
     const mid = VH * 0.38;
     let theme = 'light', active = '';
-    for (const s of sections) {
-      const r = s.getBoundingClientRect();
-      if (r.top <= probe && r.bottom > probe) theme = s.dataset.theme || 'light';
-      if (r.top <= mid && r.bottom > mid) active = s.id;
+    const rects = {};
+    for (const sec of sections) {
+      const r = sec.getBoundingClientRect();
+      rects[sec.id] = r;
+      if (r.top <= probe && r.bottom > probe) theme = sec.dataset.theme || 'light';
+      if (r.top <= mid && r.bottom > mid) active = sec.id;
     }
+    const hr = rects.held, crr = rects.craft, jr = rects.top, cr = rects.contact;
+    const coverRects = [];
+    if (motion) for (const img of liveCovers) coverRects.push([img, img.parentElement.getBoundingClientRect()]);
+    const journeyOn = jr.bottom > 0;
+    const contactOn = cr.top < VH;
+    const inContact = contactOn && !journeyOn;
+    const drawing = !!scene && (journeyOn || contactOn) && !dlg().open;
+    const pinTop = drawing && !inContact ? pin.getBoundingClientRect().top : 0;
+    const stage = drawing ? (inContact ? contactStage : heroStage).getBoundingClientRect() : null;
+    const slot = drawing ? (inContact ? contactSlot : heroSlot).getBoundingClientRect() : null;
+
+    /* ── compute ── */
+    const prevSm = sm;
+    sm += (y - sm) * (motion ? 1 - Math.exp(-dt * 8) : 1);
+    if (Math.abs(y - sm) < 0.05) sm = y;
+    const vel = (sm - prevSm) / Math.max(dt, 1e-3);
+    lean += ((motion ? clamp(vel * 0.0002, -0.28, 0.28) : 0) - lean) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(lean) < 1e-4) lean = 0;
+    ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 3));
+    ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 3));
     const s = J.pinned ? journeyS(sm) : 0;
     if (active === 'top' && s >= 1.6) active = 'featured';
-    bar.dataset.theme = theme;
-    bar.classList.toggle('is-scrolled', scrollY > 8);
+
+    /* ── write: header ── */
+    putAttr(bar, 'data-theme', theme);
+    bar.classList.toggle('is-scrolled', y > 8);
     if (active !== lastActive) {
       lastActive = active;
       navLinks.forEach((a) => {
@@ -634,78 +700,85 @@ async function start() {
       });
     }
 
-    /* the zoom line: the page dives into one letter and comes out in the dark */
-    const hr = held.getBoundingClientRect();
+    /* ── write: the zoom line dives into one letter and comes out in the dark ── */
     if (hr.bottom > 0 && hr.top < VH) {
       const hp = motion ? clamp(-hr.top / Math.max(1, hr.height - VH)) : 0;
-      const rise = smooth(0, 0.16, hp);
-      heldText.style.setProperty('--rise', rise.toFixed(3));
+      // the words rise while the section slides in, so it is never an empty screen
+      put(heldText, '--rise', motion ? (1 - smooth(VH * 0.12, VH * 0.85, hr.top)).toFixed(3) : '1');
       if (motion) {
-        const z = smooth(0.22, 0.94, hp);
+        const z = smooth(0.1, 0.92, hp);
         const sc = Math.exp(Math.pow(z, 2.1) * Math.log(heldOrigin.scale));
-        heldText.style.transform = sc > 1.0005 ? `scale(${sc.toFixed(4)})` : 'none';
-        held.dataset.theme = z > 0.85 ? 'dark' : 'light';
+        put(heldText, 'transform', sc > 1.0005 ? `scale(${sc.toFixed(4)})` : 'none');
+        putAttr(held, 'data-theme', z > 0.85 ? 'dark' : 'light');
       }
     }
 
-    /* craft: wave and floor follow the scroll instead of running on their own */
-    const crr = craft.getBoundingClientRect();
-    if (crr.bottom > 0 && crr.top < VH && motion) {
+    /* ── write: craft wave and floor follow the scroll ── */
+    if (motion && crr.bottom > 0 && crr.top < VH) {
       const off = -crr.top;
-      if (wave) wave.style.transform = `translate3d(${(-(off * 0.15) % (wave.clientWidth / 2)).toFixed(1)}px,0,0)`;
-      if (floorTrack) floorTrack.style.transform = `translate3d(${(-((off * 0.35 + 4000) % (floorTrack.scrollWidth / 2))).toFixed(1)}px,0,0)`;
+      if (wave) put(wave, 'transform', `translate3d(${(-((off * 0.15) % waveHalf)).toFixed(1)}px,0,0)`);
+      if (floorTrack) put(floorTrack, 'transform', `translate3d(${(-((off * 0.35 + 4000) % floorHalf)).toFixed(1)}px,0,0)`);
     }
 
-    /* work covers drift inside their prints */
-    if (motion) {
-      for (const img of liveCovers) {
-        const r = img.parentElement.getBoundingClientRect();
-        img.style.setProperty('--py', `${(((r.top + r.height / 2) - VH / 2) / VH * -18).toFixed(1)}px`);
-      }
-    }
+    /* ── write: work covers drift inside their prints ── */
+    for (const [img, r] of coverRects) put(img, '--py', `${(((r.top + r.height / 2) - VH / 2) / VH * -18).toFixed(1)}px`);
 
-    /* journey DOM: hero fades, captions arrive with their prints */
-    const jr = journey.getBoundingClientRect();
-    const journeyOn = jr.bottom > 0;
-    let plate = { index: -1, u: 0 };
+    /* ── write: the hero fades in blocks, captions arrive with their prints ── */
     if (J.pinned && journeyOn) {
-      // each block fades on its own, so the blended text inside stays readable
       heroParts.forEach((el, i) => {
         const a = 1 - smooth(0.03 + i * 0.025, 0.36 + i * 0.025, s);
-        el.style.opacity = a.toFixed(3);
-        el.style.transform = a > 0.999 ? '' : `translate3d(0, ${(-(1 - a) * (50 + i * 14)).toFixed(1)}px, 0)`;
+        put(el, 'opacity', a.toFixed(3));
+        put(el, 'transform', a > 0.999 ? '' : `translate3d(0, ${(-(1 - a) * (50 + i * 14)).toFixed(1)}px, 0)`);
       });
-      heroContent.style.visibility = s > 0.6 ? 'hidden' : '';
-      cue.style.opacity = (1 - smooth(0.02, 0.2, s)).toFixed(3);
-      rail.style.opacity = smooth(1.7, 2.1, s).toFixed(3);
+      put(heroContent, 'visibility', s > 0.6 ? 'hidden' : '');
+      put(cue, 'opacity', (1 - smooth(0.02, 0.2, s)).toFixed(3));
+      put(rail, 'opacity', smooth(1.7, 2.1, s).toFixed(3));
     }
 
-    const cr = contact.getBoundingClientRect();
-    const contactOn = cr.top < VH;
-    canPick = !dlg().open && ((journeyOn && jr.bottom > VH * 0.5) || cr.top < VH * 0.35);
-    if (!scene || (!journeyOn && !contactOn) || dlg().open) return;
+    canPick = drawing && ((journeyOn && jr.bottom > VH * 0.5) || cr.top < VH * 0.35);
+    if (!drawing) { lastRendered = -1; return; }
 
-    const intro = introStart == null ? 0 : motion ? easeOut((now - introStart) / 2400) : 1;
-    const inContact = contactOn && !journeyOn;
-    // the canvas lives inside whichever section shows it, so text there can blend with it
+    // the canvas lives in whichever section shows it (so text there can blend with it),
+    // and travels with the pinned stage as it scrolls away
     const home = inContact ? contact : pin;
-    if (glCanvas.parentNode !== home) home.prepend(glCanvas);
+    if (glCanvas.parentNode !== home) { home.prepend(glCanvas); forceFrames = 3; }
+    put(glCanvas, 'transform', pinTop < -0.5 ? `translate3d(0, ${pinTop.toFixed(1)}px, 0)` : '');
+
+    // hovering a card in the spiral (checked once per frame, not per mouse event)
+    if (pickPending) {
+      pickPending = false;
+      const k = canPick && !pickBlocked ? scene.pick(pickX, pickY) : -1;
+      if (k !== hover) { hover = k; root.classList.toggle('over-card', hover >= 0); }
+    }
+
+    // skip drawing when nothing on the canvas can have changed
+    const intro = introStart == null ? 0 : motion ? easeOut((now - introStart) / 2400) : 1;
+    const settling = introStart == null || now - introStart < 4200;
+    const busy = Math.abs(y - sm) > 0.05 || lean !== 0 || clock - lastInput < 7.5 || settling
+      || Math.abs(ptr.x - ptr.sx) > 0.001 || Math.abs(ptr.y - ptr.sy) > 0.001;
+    if (!busy && forceFrames <= 0) { lastRendered = -1; return; }
+    if (forceFrames > 0) forceFrames--;
 
     // the spiral sits in its stage, never across the text
     const L = scene.layout;
-    const stage = (inContact ? contactStage : heroStage).getBoundingClientRect();
-    const slot = (inContact ? contactSlot : heroSlot).getBoundingClientRect();
     const wpp = L.worldPerPx;
     const half1 = (L.R + L.wide[0] / 2) / wpp;
-    const room = stage.width + Math.max(0, VW - stage.right) * 0.9;
+    const room = stage.width + Math.max(0, L.w - stage.right) * 0.9;
     const S = clamp(room / (2 * half1), 0.6, 1.15);
     const cxPx = stage.width >= 2 * half1 * S ? stage.left + stage.width / 2 : stage.left + half1 * S;
+    const sy = stage.top - pinTop; // the stage as it sits in the pinned frame
     st.scale = S;
-    st.spiralX = (cxPx - VW / 2) * wpp;
-    st.spiralY = (VH / 2 - (stage.top + stage.height / 2)) * wpp;
-    st.nameRect = { x: slot.left, y: slot.top, w: slot.width, h: slot.height };
+    st.spiralX = (cxPx - L.w / 2) * wpp;
+    st.spiralY = (L.h / 2 - (sy + stage.height / 2)) * wpp;
+    st.nameRect = { x: slot.left, y: slot.top - pinTop, w: slot.width, h: slot.height };
     st.lean = lean;
-    st.clipTop = VW <= 1000 && s < 0.25 ? stage.top - 24 : -1e5;
+    // stacked layouts: cards appear below the text, never behind it
+    st.clipTop = L.w <= 1000 && (inContact || s < 0.25) ? sy - 24 : -1e5;
+    // touch screens have no cursor: the drop rests in the 3D stage, away from the text
+    if (!finePointer) {
+      liquid.home.x = stage.left + stage.width / 2;
+      liquid.home.y = clamp(stage.top + stage.height * 0.5, L.h * 0.25, L.h * 0.9);
+    }
 
     if (inContact) {
       const prog = clamp((VH - cr.top) / Math.max(1, cr.height));
@@ -722,6 +795,8 @@ async function start() {
       st.radius = 1 + open * 2.4;
       st.nameReveal = motion ? easeOut(((now - (introStart ?? now)) / 1000 - 0.25) / 1.4) : 1;
     }
+    // on touch screens there is no cursor to follow: the drop steps aside while the prints fly past
+    st.liquidAlpha = finePointer ? 1 : (inContact ? 1 : 1 - smooth(0.9, 1.5, s)) * (1 - smooth(L.h * 0.55, L.h * 0.95, stage.top));
     if (motion) {
       st.p -= (1 - intro) * 5.5;
       st.radius *= 0.35 + 0.65 * intro;
@@ -733,7 +808,7 @@ async function start() {
     st.time = clock;
     liquid.update(dt, clock, !motion);
     scene.update(st);
-    plate = scene.updateJourney({
+    const plate = scene.updateJourney({
       on: !inContact && J.pinned, s, motion, px: ptr.sx, py: ptr.sy, hover,
       center: { x: st.spiralX, y: st.spiralY, S },
     });
@@ -743,18 +818,31 @@ async function start() {
     features.forEach((f, i) => {
       const u = i === ai ? plate.u : i < ai ? 1 : 0;
       const a = i === ai ? smooth(0.08, 0.3, u) * (1 - smooth(0.74, 0.94, u)) : 0;
-      const ty = ((0.5 - u) * 70).toFixed(1);
-      for (const part of f._parts || (f._parts = [...f.querySelectorAll('.feature__text, .feature__actions')])) {
-        part.style.opacity = J.pinned ? a.toFixed(3) : '';
-        part.style.transform = J.pinned ? `translate3d(0, ${ty}px, 0)` : '';
-      }
-      f.classList.toggle('is-active', a > 0.5);
+      const op = J.pinned ? a.toFixed(3) : '';
+      const tf = J.pinned ? `translate3d(0, ${((0.5 - u) * 70).toFixed(1)}px, 0)` : '';
+      for (const part of f.parts) { put(part, 'opacity', op); put(part, 'transform', tf); }
+      f.el.classList.toggle('is-active', a > 0.5);
     });
     if (ai !== activeF) {
       activeF = ai;
       ticks.forEach((t, i) => t.classList.toggle('is-on', i === ai));
     }
     scene.render();
+
+    // if this device can't hold ~45 fps while drawing, step the resolution down (never up)
+    if (lastRendered >= 0) {
+      intervals.push(now - lastRendered);
+      if (intervals.length >= 90) {
+        const med = intervals.sort((a, b) => a - b)[45];
+        intervals.length = 0;
+        if (med > 22 && dpr > 1) {
+          dpr = Math.max(1, dpr - 0.25);
+          dprFloor = dpr;
+          scene.setPixelRatio(dpr);
+        }
+      }
+    }
+    lastRendered = now;
   }
   requestAnimationFrame(frame);
 }

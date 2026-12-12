@@ -396,6 +396,49 @@ const journeyS = (y) => {
 };
 const plateScrollY = (i) => J.start + J.lenA + J.lenB + J.lenP * (i + 0.5);
 
+/* ───────── the loader: covers are printed into a little helix while a drop of ink grows ───────── */
+function makeLoader() {
+  const el = $('#loader');
+  const deck = $('#loaderDeck');
+  const countEl = $('#loaderCount');
+  const statusEl = $('#loaderStatus');
+  const t0 = performance.now();
+  let target = 0, shown = 0, stop = false;
+  const tick = (now) => {
+    shown += (target - shown) * (motion ? 0.09 : 1);
+    if (target - shown < 0.004) shown = target;
+    el.style.setProperty('--p', shown.toFixed(4));
+    el.style.setProperty('--spin', `${(shown * 200 + (motion ? (now - t0) * 0.03 : 0)).toFixed(2)}deg`);
+    countEl.textContent = String(Math.round(shown * 100)).padStart(2, '0');
+    if (!stop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  el.addEventListener('animationend', (e) => { if (e.target === el) { stop = true; el.hidden = true; } });
+  return {
+    progress(v, status) { target = Math.max(target, v); if (status) statusEl.textContent = status; },
+    print(canvas, i, n) {
+      const card = h('div', { class: 'loader__card', style: `--i:${i};--n:${n}` });
+      card.append(canvas);
+      deck.append(card);
+    },
+    // hold long enough for the prints to land, and let the counter reach 100
+    async finish() {
+      target = 1;
+      statusEl.textContent = 'Ready';
+      const rest = (motion ? 1500 : 0) - (performance.now() - t0);
+      if (rest > 0) await new Promise((r) => setTimeout(r, rest));
+      // give the counter a moment to roll up, but never wait on animation frames (paused in background tabs)
+      await Promise.race([
+        new Promise((r) => { const chk = () => (shown >= 1 ? r() : setTimeout(chk, 40)); chk(); }),
+        new Promise((r) => setTimeout(r, motion ? 900 : 0)),
+      ]);
+      shown = target = 1;
+      el.style.setProperty('--p', '1');
+      countEl.textContent = '100';
+    },
+  };
+}
+
 /* ───────── start ───────── */
 async function start() {
   applyMotion();
@@ -403,8 +446,8 @@ async function start() {
   wireHeader();
   wireProject();
 
-  const loaderCount = $('#loaderCount');
-  const setLoad = (v) => { loaderCount.textContent = String(Math.round(v * 100)).padStart(2, '0'); };
+  const loader = makeLoader();
+  loader.progress(0.04, 'Setting the type');
   try {
     await Promise.race([
       Promise.all(['560', '600', '700', '760', '800'].map((w) => document.fonts.load(`${w} 100px "Mona Sans"`))),
@@ -412,13 +455,15 @@ async function start() {
     ]);
   } catch (e) { /* fonts are optional */ }
 
+  loader.progress(0.1);
   const small = Math.min(innerWidth, innerHeight) < 700;
   const covers = [];
   const wideCovers = [];
   for (let k = 0; k < N; k++) {
     covers.push(await composeCover(P[k], small ? 0.62 : 1));
     wideCovers.push(await composeCover({ ...P[k], shape: 'wide' }, small ? 0.62 : 1, { withLabel: false }));
-    setLoad(((k + 1) / N) * 0.94);
+    loader.print(covers[k], k, N);
+    loader.progress(0.1 + ((k + 1) / N) * 0.8, `Printing ${pad(k + 1)} / ${pad(N)} · ${P[k].name}`);
   }
   wideCovers.forEach((c, k) => { coverURLs[k] = c.toDataURL('image/jpeg', 0.86); });
   buildFeatures();
@@ -427,6 +472,7 @@ async function start() {
   wireTilt();
   sizeJourney();
 
+  loader.progress(0.93, 'Building the stage');
   let scene = null;
   try {
     const { createScene } = await import('./scene.js');
@@ -445,12 +491,12 @@ async function start() {
     $('#top').style.height = '';
   }
 
-  setLoad(1);
+  await loader.finish();
   root.classList.add('is-ready');
   let introStart = null;
-  setTimeout(() => { root.classList.add('is-loaded'); introStart = performance.now(); }, 300);
+  setTimeout(() => { root.classList.add('is-loaded'); introStart = performance.now(); }, motion ? 650 : 0);
   // once the greeting and headline have landed, drop their animations so the text blends cleanly again
-  setTimeout(() => root.classList.add('is-settled'), 2600);
+  setTimeout(() => root.classList.add('is-settled'), 3100);
   route();
 
   // keyboard: focusing a featured project flies the camera to it
@@ -502,6 +548,11 @@ async function start() {
     liquid.resize();
   };
   sizeAll();
+  // a link straight to a section (#contact, #about…) lands right, now that every section has its real height
+  const jumpTo = location.hash.slice(1);
+  if (jumpTo && !jumpTo.startsWith('/') && document.getElementById(jumpTo)) {
+    document.getElementById(jumpTo).scrollIntoView({ behavior: 'instant', block: 'start' });
+  }
   let rt;
   addEventListener('resize', () => {
     clearTimeout(rt);

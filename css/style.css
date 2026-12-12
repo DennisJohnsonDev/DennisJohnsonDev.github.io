@@ -72,17 +72,99 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
   color: var(--muted);
 }
 
-/* ───────── loader ───────── */
+/* ───────── loader ─────────
+   Each cover is printed into a small turning helix (a miniature of the hero spiral) while a drop
+   of ink grows beneath it and the counter thickens. At 100 the prints fly at you and the drop
+   opens into a liquid-edged circle that reveals the page. */
+@property --hole { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .loader {
+  --p: 0; --spin: 0deg;
+  --cw: clamp(92px, 10.5vw, 168px);
   position: fixed; inset: 0; z-index: 95;
-  display: flex; align-items: flex-end; justify-content: space-between;
+  display: grid; grid-template-rows: auto 1fr auto;
   padding: var(--pad);
-  background: var(--paper);
-  font-weight: 600;
-  transition: opacity 0.6s var(--ease) 0.1s, visibility 0s linear 0.8s;
+  background: radial-gradient(120% 110% at 18% 0%, #F5F6F7 0%, #E8E9EC 55%, #DADCDF 100%);
+  color: var(--ink);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--hole), #000 calc(var(--hole) + 0.5px));
+  mask: radial-gradient(circle at 50% 50%, transparent var(--hole), #000 calc(var(--hole) + 0.5px));
 }
-.loader__count { font-variant-numeric: tabular-nums; font-size: clamp(48px, 9vw, 140px); line-height: 0.8; letter-spacing: -0.05em; font-stretch: 90%; }
-html.is-ready .loader { opacity: 0; visibility: hidden; }
+.loader__top { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; font-weight: 620; }
+.loader__top span:last-child { color: var(--muted); font-weight: 540; }
+.loader__stage { position: relative; perspective: 1100px; }
+.loader__drop {
+  position: absolute; left: 50%; top: 50%;
+  width: calc(30px + min(84px, 9vw) * var(--p)); aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff 0 3%, #6a6b70 8%, #151518 30%, #000 72%);
+  box-shadow: 18px 26px 40px -12px rgba(10, 12, 18, 0.5);
+  animation: dropWobble 1.6s ease-in-out infinite alternate;
+}
+@keyframes dropWobble {
+  0% { border-radius: 50% 50% 50% 50%; }
+  50% { border-radius: 46% 54% 52% 48% / 53% 47% 53% 47%; }
+  100% { border-radius: 53% 47% 46% 54% / 48% 54% 46% 52%; }
+}
+.loader__deck {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(-12deg) rotateY(var(--spin));
+}
+.loader__card {
+  position: absolute; left: 0; top: 0;
+  width: var(--cw); margin-left: calc(var(--cw) / -2); margin-top: calc(var(--cw) * -0.38);
+  transform-style: preserve-3d;
+  transform: rotateY(calc(var(--i) * 50deg)) translateZ(calc(var(--cw) * 1.35)) translateY(calc((var(--i) - (var(--n) - 1) / 2) * var(--cw) * 0.3));
+}
+.loader__card canvas {
+  display: block; width: 100%; height: auto;
+  border: 3px solid var(--print);
+  box-shadow: 10px 14px 22px -12px rgba(10, 12, 18, 0.55);
+  backface-visibility: hidden;
+  animation: printIn 0.9s var(--ease) both;
+}
+.loader__card::after {
+  content: ''; position: absolute; inset: 0; background: #E2E3E6;
+  transform: rotateY(180deg) translateZ(1px); backface-visibility: hidden;
+}
+@keyframes printIn { from { opacity: 0; transform: translate3d(0, -36px, 140px) rotateX(35deg) scale(1.35); } }
+.loader__bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.loader__status { margin: 0 0 0.6em; font-size: 14px; font-weight: 560; color: var(--muted); font-variant-numeric: tabular-nums; max-width: 60vw; }
+.loader__count {
+  margin: 0; line-height: 0.78; letter-spacing: -0.055em; font-variant-numeric: tabular-nums;
+  font-size: clamp(72px, 15vw, 230px);
+  font-weight: calc(260 + 600 * var(--p));
+  font-stretch: calc(75% + 45% * var(--p));
+}
+
+/* the exit: prints fly at you, the drop opens into the page */
+.loader::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 50% 50%, transparent var(--hole), var(--ink) var(--hole), var(--ink) calc(var(--hole) + 5px), rgba(10, 10, 11, 0.35) calc(var(--hole) + 9px), rgba(10, 10, 11, 0) calc(var(--hole) + 70px));
+}
+html.is-ready .loader { animation: loaderOut 1.25s cubic-bezier(0.76, 0, 0.24, 1) 0.12s forwards; }
+html.is-ready .loader::after { opacity: 1; }
+@keyframes loaderOut {
+  0% { --hole: 0px; }
+  88% { opacity: 1; }
+  100% { --hole: 150vmax; opacity: 0; visibility: hidden; }
+}
+html.is-ready .loader__deck { animation: deckOut 1s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+@keyframes deckOut { to { transform: rotateX(-12deg) rotateY(calc(var(--spin) + 200deg)) translateZ(520px) scale(1.7); opacity: 0; } }
+html.is-ready .loader__drop { animation: dropOut 0.55s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+@keyframes dropOut { to { transform: scale(3.2); opacity: 0; } }
+html.is-ready .loader__count { transition: transform 0.9s cubic-bezier(0.6, 0, 0.2, 1), opacity 0.6s; transform: scale(1.9) translateY(-8%); transform-origin: 100% 100%; opacity: 0; }
+html.is-ready .loader__top, html.is-ready .loader__status { transition: opacity 0.35s, transform 0.6s var(--ease); opacity: 0; transform: translateY(-10px); }
+.loader[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .loader { --cw: 74px; }
+  .loader__top span:last-child { display: none; }
+}
+.motion-off .loader__drop, .motion-off .loader__card canvas { animation: none; }
+html.motion-off.is-ready .loader { animation: loaderFade 0.3s ease forwards; }
+@keyframes loaderFade { to { opacity: 0; visibility: hidden; } }
+html.motion-off.is-ready .loader__deck { animation: none; }
 
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
 html.over-card body { cursor: pointer; }
@@ -157,7 +239,9 @@ html.over-card body { cursor: pointer; }
 }
 .hero__grid { flex: 1; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: clamp(16px, 3vw, 48px); align-items: center; }
 .hero__content { max-width: 40rem; padding-bottom: clamp(16px, 3vh, 40px); }
-.blend { color: #E2E3E4; mix-blend-mode: difference; }
+/* Each blended block gets its own compositing layer. Without one, Safari paints the text
+   into a layer that can't see the WebGL canvas, and the colour flip silently stops working. */
+.blend { color: #E2E3E4; mix-blend-mode: difference; transform: translateZ(0); will-change: transform; }
 .blend--muted, .blend .facts dd, .facts.blend dd { color: #9E9D99; }
 .hero__title {
   margin: 0;

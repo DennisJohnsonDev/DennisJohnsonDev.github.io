@@ -22,9 +22,16 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <div class="loader" aria-hidden="true">
-    <span class="loader__name">Dennis Johnson</span>
-    <span class="loader__count" id="loaderCount">00</span>
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader__top"><span>Dennis Johnson</span><span>Software Engineer — Flutter</span></div>
+    <div class="loader__stage">
+      <div class="loader__drop"></div>
+      <div class="loader__deck" id="loaderDeck"></div>
+    </div>
+    <div class="loader__bottom">
+      <p class="loader__status" id="loaderStatus">Setting the type</p>
+      <p class="loader__count"><span id="loaderCount">00</span></p>
+    </div>
   </div>
 
   <canvas id="gl" aria-hidden="true"></canvas>

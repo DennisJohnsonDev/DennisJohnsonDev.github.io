@@ -172,7 +172,7 @@ varying vec3 vN;
 varying vec3 vView;
 varying float vWorldY;
 void main() {
-  if (uMaskMode < 1.5 && hash2(gl_FragCoord.xy) > clipFade(cssCoord())) discard;
+  if (uMaskMode < 1.5 && clipFade(cssCoord()) < 0.5) discard; // clean edge: no stray speckles above the stage
   if (uMaskMode > 0.5) {
     float m = inkMask(cssCoord(), 0.5);
     if (uMaskMode < 1.5 && m > 0.5) discard;

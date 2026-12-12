@@ -172,9 +172,11 @@ function fillProject(k) {
   $('#pLinks').replaceChildren(...(p.links || []).map((l) => h('a', { class: 'pill', href: l.href, ...ext(l.href) }, l.label, h('span', { 'aria-hidden': 'true' }, ' ↗'), newTab(l.href))));
   $('#pNote').textContent = p.note || '';
   $('#pCover').src = coverURLs[k] || '';
-  const shots = p.shots || [];
-  $('#pGallery').replaceChildren(...shots.map((s, i) => h('figure', { class: `shot ${/^(org|wulflex|scribe)/.test(s) ? 'shot--panel' : /^xmas-home/.test(s) ? 'shot--wide' : ''}` },
-    h('img', { src: shotSrc(s), alt: `${p.name}, screen ${i + 1} of ${shots.length}`, loading: 'lazy', decoding: 'async' }))));
+  // a shot is 'name' or ['name', 'caption']
+  const shots = (p.shots || []).map((s) => (Array.isArray(s) ? s : [s, '']));
+  $('#pGallery').replaceChildren(...shots.map(([s, cap], i) => h('figure', { class: `shot ${/^(org|wulflex|scribe)/.test(s) ? 'shot--panel' : /^xmas-(home|end)/.test(s) ? 'shot--wide' : ''}` },
+    h('img', { src: shotSrc(s), alt: cap ? `${p.name}: ${cap}` : `${p.name}, screen ${i + 1} of ${shots.length}`, loading: 'lazy', decoding: 'async' }),
+    cap ? h('figcaption', {}, cap) : null)));
   $('#pGalleryWrap').hidden = !shots.length;
   const nk = (k + 1) % N;
   $('#pNextName').textContent = P[nk].name;
@@ -553,8 +555,11 @@ async function start() {
     if (k >= 0) showProject(k, { push: true });
   });
 
-  const dprCap = () => Math.min(devicePixelRatio || 1, finePointer ? 1.75 : 1.5);
+  // covers, type and the name draw at up to 2.5x; the soft background keeps a lighter ratio
+  const dprCap = () => Math.min(devicePixelRatio || 1, 2.5);
+  const bgCap = () => Math.min(devicePixelRatio || 1, finePointer ? 1.75 : 1.5);
   let dprFloor = 9; // lowered by the loop if the device struggles
+  const sizeScene = (w, h) => { const d = Math.min(dprCap(), dprFloor); scene.resize(w, h, d, Math.min(bgCap(), d)); };
   const nameLines = () => (innerWidth < 700 ? [site.name.first, site.name.last] : [`${site.name.first} ${site.name.last}`]);
   const slots = [$('#heroName'), $('#contactName')];
   const fitName = () => {
@@ -566,7 +571,7 @@ async function start() {
   const sizeAll = () => {
     VW = innerWidth; VH = innerHeight;
     sizeJourney();
-    if (scene) { scene.resize(VW, VH, Math.min(dprCap(), dprFloor)); fitName(); }
+    if (scene) { sizeScene(VW, VH); fitName(); }
     liquid.resize();
   };
   sizeAll();
@@ -580,7 +585,7 @@ async function start() {
     clearTimeout(rt);
     rt = setTimeout(() => {
       if (innerWidth !== VW || Math.abs(innerHeight - VH) > 140) sizeAll();
-      else if (scene && innerHeight !== scene.layout.h) { scene.resize(innerWidth, innerHeight, Math.min(dprCap(), dprFloor)); liquid.resize(); }
+      else if (scene && innerHeight !== scene.layout.h) { sizeScene(innerWidth, innerHeight); liquid.resize(); }
     }, 120);
   });
   document.fonts?.ready.then(() => { fitName(); measureHeld(); });
@@ -847,13 +852,28 @@ async function start() {
         if (med > 22 && dpr > 1) {
           dpr = Math.max(1, dpr - 0.25);
           dprFloor = dpr;
-          scene.setPixelRatio(dpr);
+          scene.setPixelRatio(dpr, Math.min(bgCap(), dpr));
         }
       }
     }
     lastRendered = now;
   }
   requestAnimationFrame(frame);
+
+  // sharper prints for the featured plates and their grid cards, fetched once the page is open
+  const sharpen = () => F.forEach(async ({ p, k }) => {
+    const key = coverKey(p, 'hd');
+    if (!manifest || manifest[`${p.id}:hd`] !== key) return;
+    const img = await loadImage(`${coverFile(p.id, 'hd')}?v=${key}`);
+    if (!img) return;
+    try { await img.decode(); } catch (e) { return; }
+    scene?.upgradePlate(k, img);
+    const old = coverURLs[k];
+    coverURLs[k] = img.src;
+    $$('.card__frame img, .feature__cover').forEach((im) => { if (im.src === old) im.src = img.src; });
+    forceFrames = 2;
+  });
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(sharpen, { timeout: 5000 });
 }
 
 start();

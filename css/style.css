@@ -453,6 +453,7 @@ html.over-card body { cursor: pointer; }
   border: clamp(5px, 0.5vw, 8px) solid #0c0c0e; border-radius: clamp(22px, 2.4vw, 36px);
   box-shadow: 18px 26px 44px -22px rgba(10, 12, 18, 0.45); background: #0c0c0e;
 }
+.shot figcaption { margin-top: 12px; font-size: 14px; line-height: 1.4; font-weight: 520; color: var(--muted); }
 .shot--panel img { border: 0; border-radius: 10px; }
 .shot--wide { width: clamp(280px, 36vw, 540px); }
 .shot--wide img { border: 0; border-radius: 16px; }

@@ -322,6 +322,7 @@ export async function composeCover(project, scale = 1, { withLabel = true } = {}
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high'; // screenshots shrink a lot; keep their text crisp
   paper(ctx, w, h);
 
   const cover = project.cover || {};
@@ -363,7 +364,7 @@ export async function composeCover(project, scale = 1, { withLabel = true } = {}
    js/covers-manifest.js with a key per cover. The site uses a saved image only while its
    key still matches the project's settings; otherwise it draws that cover itself. */
 
-export const COVER_VERSION = 4; // bump when the drawing code above changes
+export const COVER_VERSION = 5; // bump when the drawing code above, or a screenshot it uses, changes
 
 export function coverKey(project, variant) {
   const str = JSON.stringify([COVER_VERSION, variant, project.name, project.shape, project.cover]);
@@ -373,10 +374,10 @@ export function coverKey(project, variant) {
 }
 
 // 'spiral': the labelled print in its own shape · 'wide': the 4:3 cover for the grid and prints
+// 'hd': the same 4:3 cover at 1.5x, for the featured plates that fill the screen
 export function drawCoverVariant(project, variant) {
-  return variant === 'wide'
-    ? composeCover({ ...project, shape: 'wide' }, 1, { withLabel: false })
-    : composeCover(project, 0.75);
+  if (variant === 'spiral') return composeCover(project, 0.75);
+  return composeCover({ ...project, shape: 'wide' }, variant === 'hd' ? 1.5 : 1, { withLabel: false });
 }
 
-export const coverFile = (id, variant) => `assets/covers/${id}${variant === 'wide' ? '-wide' : ''}.webp`;
+export const coverFile = (id, variant) => `assets/covers/${id}${variant === 'spiral' ? '' : `-${variant}`}.webp`;

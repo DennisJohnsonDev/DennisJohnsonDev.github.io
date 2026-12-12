@@ -28,7 +28,7 @@
     let n = 0;
     try {
       for (const p of site.projects) {
-        for (const v of ['spiral', 'wide']) {
+        for (const v of p.featured ? ['spiral', 'wide', 'hd'] : ['spiral', 'wide']) {
           const canvas = await drawCoverVariant(p, v);
           const blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.86));
           if (!blob || blob.type !== 'image/webp') throw new Error('This browser cannot save WebP. Use Chrome, Brave or Edge.');

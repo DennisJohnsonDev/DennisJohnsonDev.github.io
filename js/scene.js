@@ -273,6 +273,10 @@ export function createScene(canvas, { reduced, mobile }) {
   // background: paper, ink, liquid
   const liquidPts = [];
   for (let i = 0; i < N_LIQ; i++) liquidPts.push(new THREE.Vector2());
+  // the background has its own resolution: it is soft by nature, so it stays at a modest
+  // pixel ratio while covers, type and the name draw sharp at the screen's own (see render)
+  const bgRes = { value: new THREE.Vector2(1, 1) };
+  const bgDpr = { value: 1 };
   const bgMat = new THREE.ShaderMaterial({
     vertexShader: BG_VERT,
     fragmentShader: BG_FRAG,
@@ -280,6 +284,8 @@ export function createScene(canvas, { reduced, mobile }) {
     depthWrite: false,
     uniforms: {
       ...shared,
+      uRes: bgRes,
+      uDpr: bgDpr,
       uPaper: { value: new THREE.Color('#F3F4F5') },
       uPaperDark: { value: new THREE.Color('#D9DBDE') },
       uInk: { value: new THREE.Color('#0A0A0B') },
@@ -295,6 +301,35 @@ export function createScene(canvas, { reduced, mobile }) {
   bg.frustumCulled = false;
   bg.renderOrder = -10;
   scene.add(bg);
+  const bgScene = new THREE.Scene();
+  const bgTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
+  bgTarget.texture.colorSpace = THREE.NoColorSpace;
+  const bgCopy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    vertexShader: BG_VERT,
+    fragmentShader: 'uniform sampler2D uTex; varying vec2 vUv; void main() { gl_FragColor = texture2D(uTex, vUv); }',
+    uniforms: { uTex: { value: bgTarget.texture } },
+    depthTest: false,
+    depthWrite: false,
+  }));
+  bgCopy.frustumCulled = false;
+  bgCopy.renderOrder = -10;
+  let split = false;
+  // dprBg below dpr: draw the background into its own smaller buffer and stretch it in
+  function setResolution(w, h, dpr, dprBg) {
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    shared.uRes.value.set(w * dpr, h * dpr);
+    shared.uDpr.value = dpr;
+    const next = dprBg < dpr - 0.01;
+    const bw = next ? Math.round(w * dprBg) : w * dpr, bh = next ? Math.round(h * dprBg) : h * dpr;
+    bgRes.value.set(bw, bh);
+    bgDpr.value = next ? bw / w : dpr;
+    if (next) bgTarget.setSize(bw, bh);
+    if (next !== split) {
+      split = next;
+      if (split) { bgScene.add(bg); scene.add(bgCopy); } else { scene.remove(bgCopy); scene.add(bg); }
+    }
+  }
 
   const planeGeo = new THREE.PlaneGeometry(1, 1, 24, 1);
   const quadGeo = new THREE.PlaneGeometry(1, 1);
@@ -396,11 +431,8 @@ export function createScene(canvas, { reduced, mobile }) {
   /* ---- layout state ---- */
   const L = { halfH: 3, halfW: 5, R: 2.35, pitch: 0.7, dTheta: (Math.PI * 2) / 4.7, wide: [1.9, 1.425], square: [1.5, 1.5], camZ: 12, worldPerPx: 0.01 };
 
-  function resize(w, h, dpr) {
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(w, h, false);
-    shared.uRes.value.set(w * dpr, h * dpr);
-    shared.uDpr.value = dpr;
+  function resize(w, h, dpr, dprBg = dpr) {
+    setResolution(w, h, dpr, dprBg);
     camera.aspect = w / h;
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const portrait = w / h < 0.9;
@@ -442,7 +474,7 @@ export function createScene(canvas, { reduced, mobile }) {
     nameLines = lines;
     if (widthPx) nameWidthPx = widthPx;
     if (!L.w) return 0;
-    const dpr = Math.min(2, shared.uDpr.value);
+    const dpr = Math.min(2.5, shared.uDpr.value);
     const pxW = nameWidthPx || L.w - (L.portrait ? 28 : 48);
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
@@ -710,6 +742,20 @@ export function createScene(canvas, { reduced, mobile }) {
     });
   }
 
+  // a sharper print for a featured plate, loaded after the page has opened
+  function upgradePlate(k, image) {
+    const m = plates.find((pm) => pm.userData.project === k);
+    if (!m) return;
+    const t = new THREE.CanvasTexture(image);
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = Math.min(8, maxAniso);
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    renderer.initTexture(t); // upload now, not mid-scroll when the plate comes into view
+    const old = m.material.uniforms.uTex.value;
+    m.material.uniforms.uTex.value = t;
+    old?.dispose();
+  }
+
   const DEBRIS = mobile ? 12 : 18;
   const debris = [];
   for (let i = 0; i < DEBRIS; i++) {
@@ -882,13 +928,15 @@ export function createScene(canvas, { reduced, mobile }) {
     return plateInfo;
   }
 
-  function render() { renderer.render(scene, camera); }
-  function setPixelRatio(dpr) {
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(L.w, L.h, false);
-    shared.uRes.value.set(L.w * dpr, L.h * dpr);
-    shared.uDpr.value = dpr;
+  function render() {
+    if (split) {
+      renderer.setRenderTarget(bgTarget);
+      renderer.render(bgScene, camera);
+      renderer.setRenderTarget(null);
+    }
+    renderer.render(scene, camera);
   }
+  function setPixelRatio(dpr, dprBg = dpr) { setResolution(L.w, L.h, dpr, dprBg); }
 
   // which card is under the pointer (front-facing, nearest)
   const ray = new THREE.Raycaster();
@@ -914,5 +962,5 @@ export function createScene(canvas, { reduced, mobile }) {
     return { x: (tmpV.x * 0.5 + 0.5) * L.w, y: (1 - (tmpV.y * 0.5 + 0.5)) * L.h };
   }
 
-  return { renderer, resize, update, render, setPixelRatio, setCovers, buildName, pick, frontScreen, setPortrait, setFeatured, updateJourney, layout: L };
+  return { renderer, resize, update, render, setPixelRatio, setCovers, buildName, pick, frontScreen, setPortrait, setFeatured, upgradePlate, updateJourney, layout: L };
 }

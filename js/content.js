@@ -49,7 +49,8 @@ export const site = {
    *          { layout: 'panels', shots: [...] }  store panels as printed cards (1–3)
    *          { layout: 'theme' } / { layout: 'share' }  drawn illustrations
    *          accent: 'yellow' | 'cobalt' | 'none', object: an image laid on the paper
-   *  shots:  screenshots shown in the project window (assets/shots/…)
+   *  shots:  screenshots shown in the project window (assets/shots/…), each 'name'
+   *          or ['name', 'caption']
    */
   projects: [
     {
@@ -74,7 +75,14 @@ export const site = {
         { label: 'Google Play', href: 'https://play.google.com/store/apps/details?id=com.amitech.allevents' },
       ],
       cover: { layout: 'phones', shots: ['ae-foryou', 'ae-home', 'ae-detail'], accent: 'cobalt' },
-      shots: ['ae-home', 'ae-foryou', 'ae-detail', 'ae-profile'],
+      shots: [
+        ['ae-home', 'Home, dressed for the season'],
+        ['ae-foryou', 'For You, from what you interact with'],
+        ['ae-thingstodo', 'Things to Do'],
+        ['ae-search', 'Search'],
+        ['ae-detail', 'An event page'],
+        ['ae-profile', 'Profile and Moments'],
+      ],
     },
     {
       id: 'organizer',
@@ -129,13 +137,26 @@ export const site = {
       role: 'Software Engineer — Flutter',
       summary: 'An app for going out should feel a little excited about the season too. A festive layer woven through AllEvents, full of playful details that respond as you explore, from finding an event to booking it.',
       points: [
-        'A seasonal home header, a Santa-hat app mark and snow that settles on the interface.',
-        'Themed city collections such as Christmas in New York.',
+        'A seasonal home: a ’Tis the Season header, a Santa-hat app mark and snow that settles on buttons and tabs. Tap the Events / Things to Do toggle and a puff of snow falls off it.',
+        'Christmas Spotlight, a festival grid of curated collections such as Christmas Markets, with a festive Map button.',
+        'A Christmas map: Santa’s sleigh flies across the city while event pins ripple in from the centre, merge into group pins when crowded and regroup as you zoom.',
+        'Festive category pages (Markets, Lights, Breakfast with Santa, Carols) with an “Added to list” toast drawn in the festival’s colours.',
+        'The end of the feed turns into a snowy scene with a Christmas tree, and a Christmas app icon can be switched on from the dashboard.',
       ],
-      stack: ['Flutter', 'Animations', 'Server-driven UI'],
+      stack: ['Flutter', 'Animations', 'Google Maps', 'Server-driven UI'],
       links: [],
-      cover: { layout: 'phones', shots: ['xmas-ny-1', 'xmas-ny-2'], accent: 'none', object: 'ae-logo-xmas' },
-      shots: ['xmas-home', 'xmas-ny-1', 'xmas-ny-2'],
+      cover: { layout: 'phones', shots: ['xmas-spotlight', 'xmas-map', 'xmas-lights'], accent: 'none', object: 'ae-logo-xmas' },
+      shots: [
+        ['xmas-home', 'The home header'],
+        ['xmas-spotlight', 'Christmas Spotlight'],
+        ['xmas-map-intro', 'Opening the Christmas map'],
+        ['xmas-map', 'Santa’s sleigh over New York'],
+        ['xmas-map-filters', 'Pins and festive categories'],
+        ['xmas-category', 'Christmas in New York'],
+        ['xmas-lights', 'The Lights category'],
+        ['xmas-feed', 'The Christmas tab in the feed'],
+        ['xmas-end', 'The end of the feed'],
+      ],
     },
     {
       id: 'thingstodo',
@@ -153,7 +174,7 @@ export const site = {
       stack: ['Flutter', 'Riverpod', 'Server-driven UI'],
       links: [],
       cover: { layout: 'phones', shots: ['ae-thingstodo', 'ae-food'], accent: 'yellow' },
-      shots: ['ae-thingstodo', 'ae-food'],
+      shots: [['ae-thingstodo', 'Top activities in New York'], ['ae-food', 'Food Experiences']],
     },
     {
       id: 'workzora',
@@ -173,8 +194,13 @@ export const site = {
       ],
       stack: ['Flutter', 'Riverpod', 'NestJS', 'PostgreSQL', 'Prisma', 'Docker', 'Cloud Run', 'GitHub Actions'],
       links: [],
-      cover: { layout: 'phones', shots: ['wz-welcome'], accent: 'cobalt', object: 'wz-icon' },
-      shots: ['wz-welcome'],
+      cover: { layout: 'phones', shots: ['wz-forms', 'wz-form'], accent: 'cobalt', object: 'wz-icon' },
+      shots: [
+        ['wz-welcome', 'Welcome'],
+        ['wz-forms', 'Forms, grouped by team space'],
+        ['wz-form', 'A form: submissions, activity and PDF layout'],
+        ['wz-fill', 'Filling in an entry'],
+      ],
       note: 'In Play Store closed testing.',
     },
     {

@@ -58,15 +58,15 @@ function buildStatic() {
   $('#heroFacts').append(...site.facts.map((f) => h('div', {}, h('dt', {}, f.value), h('dd', {}, f.label))));
 
   const a = site.about;
-  $('#stats').append(...a.stats.map((s) => h('li', { class: 'reveal' }, h('strong', {}, s.value), h('span', {}, s.label))));
-  $('#timeline').append(...a.experience.map((x) => h('li', { class: 'tl reveal' },
+  $('#stats').append(...a.stats.map((s) => h('li', { class: 'stat line-in' }, h('strong', {}, h('span', {}, s.value)), h('span', { class: 'stat__label' }, s.label))));
+  $('#timeline').append(...a.experience.map((x) => h('li', { class: 'tl line-in' },
     h('p', { class: 'tl__when' }, x.when),
     h('div', { class: 'tl__body' },
       h('h3', { class: 'tl__what' }, x.what),
       h('p', { class: 'tl__where' }, x.where),
       x.points && x.points.length ? h('ul', { class: 'tl__points' }, x.points.map((t) => h('li', {}, t))) : null))));
 
-  $('#crafts').append(...site.crafts.map((c, i) => h('li', { class: 'craft__item reveal' },
+  $('#crafts').append(...site.crafts.map((c, i) => h('li', { class: 'craft__item line-in' },
     h('span', { class: 'craft__num', 'aria-hidden': 'true' }, pad(i + 1)),
     h('h3', { class: 'craft__name' }, c.name),
     h('p', { class: 'craft__line' }, c.line))));
@@ -354,29 +354,43 @@ function wireReveal() {
   }), { rootMargin: '0px 0px -6% 0px' });
   $$('.reveal, .rise').forEach((e) => io.observe(e));
   revealCards($$('.card'));
+  // ruled lists (stats, timeline, crafts): the rule is drawn, then the words set on it
+  arrive($$('.line-in'), { step: 80, cap: 5, threshold: 0.2 });
+  // the About portrait is a print like the work cards, and arrives the same way
+  arrive($$('.about__photo'), { threshold: 0.18, picture: 'img' });
 }
 
-/* the work grid: each print is laid down, then its picture rises into the window.
-   Cards that arrive together go left to right; a picture is revealed only once it can be drawn. */
-let cardIO = null;
+/* Things that arrive together go left to right, top to bottom, `step` ms apart (at most `cap` steps).
+   With `picture`, an element waits until its picture can be drawn, so a print never opens on nothing. */
+const observers = new Map();
+function arrive(els, { step = 90, cap = 3, threshold = 0.2, picture = '' } = {}) {
+  if (!motion) { els.forEach((e) => e.classList.add('is-in')); return; }
+  const key = `${step}|${cap}|${threshold}|${picture}`;
+  let io = observers.get(key);
+  if (!io) {
+    io = new IntersectionObserver((ents) => {
+      const arriving = ents.filter((en) => en.isIntersecting).map((en) => en.target);
+      arriving.sort((a, b) => {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        return (ra.top - rb.top) || (ra.left - rb.left);
+      });
+      arriving.forEach((el, i) => {
+        io.unobserve(el);
+        el.style.setProperty('--d', `${Math.min(i, cap) * step}ms`);
+        const img = picture ? $(picture, el) : null;
+        const ready = !img || img.complete ? Promise.resolve()
+          : Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
+        ready.then(() => requestAnimationFrame(() => el.classList.add('is-in')));
+      });
+    }, { threshold, rootMargin: '0px 0px -4% 0px' });
+    observers.set(key, io);
+  }
+  els.forEach((e) => io.observe(e));
+}
+
+/* the work grid: each print is laid down, then its picture rises into the window */
 function revealCards(cards) {
-  if (!motion) { cards.forEach((c) => c.classList.add('is-in')); return; }
-  if (!cardIO) cardIO = new IntersectionObserver((ents) => {
-    const arriving = ents.filter((en) => en.isIntersecting).map((en) => en.target);
-    arriving.sort((a, b) => {
-      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-      return (ra.top - rb.top) || (ra.left - rb.left);
-    });
-    arriving.forEach((c, i) => {
-      cardIO.unobserve(c);
-      c.style.setProperty('--d', `${Math.min(i, 3) * 90}ms`);
-      const img = $('.card__frame img', c);
-      const ready = img.complete ? Promise.resolve()
-        : Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
-      ready.then(() => requestAnimationFrame(() => c.classList.add('is-in')));
-    });
-  }, { threshold: 0.18, rootMargin: '0px 0px -4% 0px' });
-  cards.forEach((c) => cardIO.observe(c));
+  arrive(cards, { step: 90, cap: 3, threshold: 0.18, picture: '.card__frame img' });
 }
 
 function wireTilt() {

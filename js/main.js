@@ -851,6 +851,10 @@ async function start() {
     }
 
     canPick = drawing && ((journeyOn && jr.bottom > VH * 0.5) || cr.top < VH * 0.35);
+    // contact sits above the page, so its full-screen canvas must not linger once contact is out of view
+    const glWasHidden = glCanvas.style.visibility === 'hidden';
+    put(glCanvas, 'visibility', !drawing && !contactOn && glCanvas.parentNode === contact ? 'hidden' : '');
+    if (glWasHidden && drawing) forceFrames = Math.max(forceFrames, 3);
     if (!drawing) { lastRendered = -1; return; }
 
     // the canvas lives in whichever section shows it (so text there can blend with it),
@@ -858,6 +862,8 @@ async function start() {
     const home = inContact ? contact : pin;
     if (glCanvas.parentNode !== home) { home.prepend(glCanvas); forceFrames = 3; }
     put(glCanvas, 'transform', pinTop < -0.5 ? `translate3d(0, ${pinTop.toFixed(1)}px, 0)` : '');
+    // contact's scene fades up out of the black the zoom line ends on, as the section rises
+    put(glCanvas, 'opacity', inContact && motion ? smooth(VH, VH * 0.4, cr.top).toFixed(3) : '');
 
     // hovering a card in the spiral (checked once per frame, not per mouse event)
     if (pickPending) {

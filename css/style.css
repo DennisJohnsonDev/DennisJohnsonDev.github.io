@@ -423,6 +423,8 @@ html:not(.motion-off) .about__photo.is-in .about__window::after { translate: 0 -
   overflow: hidden;
 }
 .contact .wave { top: -1px; }
+/* the zoom line ends fully dark, so the scene may draw over it: the covers rise whole out of the black, never cut by an edge */
+html:not(.motion-off) .contact { z-index: 1; background: var(--ink); }
 .contact .blend { color: #F6F7FA; }
 .contact .blend--muted, .contact .blend .cl__label { color: #C3C6CB; }
 .contact__grid { flex: 1; display: grid; grid-template-columns: minmax(0, 50fr) minmax(0, 50fr); gap: clamp(16px, 3vw, 48px); align-items: center; }

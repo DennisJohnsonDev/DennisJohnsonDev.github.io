@@ -96,4 +96,5 @@ To add a filter group, give projects a `group` (for example `'Open source'`). To
 
 - Works without WebGL too: everything except the spiral stays the same.
 - The AE Pass screenshot has its QR code blurred on purpose.
+- Event photos inside the AllEvents screenshots are from Unsplash (free to use under the Unsplash License).
 - The organizer app’s screens come from its public App Store listing; all other screens were captured from your own builds and repositories.

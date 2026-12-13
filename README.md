@@ -13,7 +13,7 @@ Everything you read on the site lives in **`js/content.js`**: the intro line, co
 
 ### Add or change a project
 
-1. Put screenshots in `assets/shots/` as `.webp` (or `.png`/`.jpg`, then use that file’s name). A phone screenshot about 640 px wide is plenty.
+1. Put screenshots in `assets/shots/` as `.webp`. A phone screenshot 720 px wide stays sharp on every screen.
 2. Add an entry to `projects` in `js/content.js`:
 
 ```js
@@ -29,11 +29,11 @@ Everything you read on the site lives in **`js/content.js`**: the intro line, co
   stack: ['Flutter', 'Riverpod'],
   links: [{ label: 'App Store', href: 'https://…' }],
   cover: { layout: 'phones', shots: ['myapp-1', 'myapp-2'], accent: 'yellow' },
-  shots: ['myapp-1', 'myapp-2', 'myapp-3'],
+  shots: [['myapp-1', 'Home'], ['myapp-2', 'Checkout'], 'myapp-3'],   // a caption is optional
 },
 ```
 
-The cover is drawn automatically from the screenshots you list in `cover.shots` (1–3 phones, or `layout: 'panels'` for store panels). Use names without the extension when the file is `.webp`.
+The cover is drawn automatically from the screenshots you list in `cover.shots` (1–3 phones, or `layout: 'panels'` for store panels). Use names without the extension.
 
 Twelve projects suit the spiral best, but any number works.
 
@@ -58,6 +58,9 @@ Then open http://localhost:5173. (Opening `index.html` directly from Finder won�
 Covers are pre-drawn into `assets/covers/` so the site loads fast. With the server above running, open
 http://localhost:5173/tools/covers.html in Chrome, Brave or Edge: it redraws every cover and saves them.
 If you forget, nothing breaks; the site simply draws any out-of-date cover itself on load.
+
+Replaced a screenshot but kept its file name? Raise `SHOTS_VERSION` (and `COVER_VERSION`) in `js/covers.js`
+by one, then run the cover builder, so visitors get the new image straight away instead of a cached one.
 
 ## Publish (free, GitHub Pages)
 

@@ -5,7 +5,7 @@
  *    the cached copy is only used when offline.
  * Bump VERSION to clear everything cached by older versions.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const PAGES = `pages-${VERSION}`;
 const MEDIA = `media-${VERSION}`;
 const WARM = ['vendor/three.module.min.js', 'fonts/MonaSans-latin.woff2', 'assets/img/dennis-hero.webp'];
@@ -37,7 +37,9 @@ async function staleWhileRevalidate(request) {
 async function networkFirst(request) {
   const cache = await caches.open(PAGES);
   try {
-    const res = await fetch(request);
+    // 'no-cache' checks with the server every time (a cheap 304 when unchanged), so a new
+    // version is never hidden behind the browser's own 10-minute cache
+    const res = await fetch(request, { cache: 'no-cache' });
     if (res.ok) cache.put(request, res.clone());
     return res;
   } catch (err) {

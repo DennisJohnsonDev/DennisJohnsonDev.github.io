@@ -22,7 +22,7 @@ export function loadImage(src) {
 }
 
 // bump SHOTS_VERSION after replacing a screenshot, so browsers fetch the new image straight away
-const SHOTS_VERSION = 2;
+const SHOTS_VERSION = 3;
 export const shotSrc = (name) => `assets/shots/${name}.webp?v=${SHOTS_VERSION}`;
 
 let grain;
@@ -366,7 +366,7 @@ export async function composeCover(project, scale = 1, { withLabel = true } = {}
    js/covers-manifest.js with a key per cover. The site uses a saved image only while its
    key still matches the project's settings; otherwise it draws that cover itself. */
 
-export const COVER_VERSION = 6; // bump when the drawing code above, or a screenshot it uses, changes
+export const COVER_VERSION = 7; // bump when the drawing code above, or a screenshot it uses, changes
 
 export function coverKey(project, variant) {
   const str = JSON.stringify([COVER_VERSION, variant, project.name, project.shape, project.cover]);

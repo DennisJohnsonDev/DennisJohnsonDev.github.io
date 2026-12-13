@@ -95,5 +95,5 @@ To add a filter group, give projects a `group` (for example `'Open source'`). To
 ## Notes
 
 - Works without WebGL too: everything except the spiral stays the same.
-- The AE Pass screenshot has its QR code and booking ID blurred on purpose.
+- The AE Pass screenshot has its QR code blurred on purpose.
 - The organizer app’s screens come from its public App Store listing; all other screens were captured from your own builds and repositories.

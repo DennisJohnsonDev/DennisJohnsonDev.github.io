@@ -133,8 +133,8 @@ export const site = {
       stack: ['Flutter', 'Hive', 'Offline-first', 'Riverpod'],
       links: [],
       cover: { layout: 'phones', shots: ['ae-pass'], accent: 'yellow' },
-      shots: [['ae-pass', 'A booked ticket, ready offline']],
-      note: 'Ticket QR code and booking ID blurred.',
+      shots: [['ae-pass', 'A ticket in AE Pass']],
+      note: 'Ticket QR code blurred.',
     },
     {
       id: 'festive',

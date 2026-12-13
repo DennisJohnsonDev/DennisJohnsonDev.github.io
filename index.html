@@ -16,6 +16,16 @@
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/MonaSans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <!-- a refresh starts at the top. A link to a section (#contact) still lands there, but the page
+       makes that jump itself (js/main.js) once every section has its height, instead of the browser. -->
+  <script>
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    if (location.hash && location.hash.indexOf('#/') !== 0) {
+      var reload = performance.getEntriesByType && (performance.getEntriesByType('navigation')[0] || {}).type === 'reload';
+      if (!reload) window.__jumpTo = location.hash.slice(1);
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  </script>
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
   <!-- fetch every script in parallel instead of one after another -->
   <link rel="modulepreload" href="js/content.js">

@@ -10,6 +10,9 @@ const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
 const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const pad = (n) => String(n).padStart(2, '0');
 
+// a refresh starts at the top (see the head of index.html); a link to a section still lands there
+scrollTo(0, 0);
+
 const root = document.documentElement;
 const P = site.projects;
 const N = P.length;
@@ -576,10 +579,15 @@ async function start() {
   };
   sizeAll();
   // a link straight to a section (#contact, #about…) lands right, now that every section has its real height
-  const jumpTo = location.hash.slice(1);
-  if (jumpTo && !jumpTo.startsWith('/') && document.getElementById(jumpTo)) {
+  const jumpTo = window.__jumpTo && document.getElementById(window.__jumpTo) ? window.__jumpTo : '';
+  let moved = false; // once the visitor scrolls, leave them where they are
+  ['wheel', 'touchstart', 'keydown'].forEach((t) => addEventListener(t, () => { moved = true; }, { once: true, passive: true }));
+  const land = () => {
+    if (moved || !jumpTo || location.hash.startsWith('#/')) return;
     document.getElementById(jumpTo).scrollIntoView({ behavior: 'instant', block: 'start' });
-  }
+  };
+  land();
+  if (jumpTo) history.replaceState(null, '', `${location.pathname}${location.search}#${jumpTo}`);
   let rt;
   addEventListener('resize', () => {
     clearTimeout(rt);
@@ -588,7 +596,9 @@ async function start() {
       else if (scene && innerHeight !== scene.layout.h) { sizeScene(innerWidth, innerHeight); liquid.resize(); }
     }, 120);
   });
-  document.fonts?.ready.then(() => { fitName(); measureHeld(); });
+  // sections settle their height once the fonts are in; land a section link again after that
+  document.fonts?.ready.then(() => { fitName(); measureHeld(); land(); });
+  addEventListener('load', () => setTimeout(land, 60), { once: true });
 
   /* ───── the loop ─────
      Each frame reads every rect first, then writes, and only writes what changed,

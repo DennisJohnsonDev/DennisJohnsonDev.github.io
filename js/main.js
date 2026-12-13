@@ -128,21 +128,49 @@ function buildWork() {
   });
   filters.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-group]');
-    if (!b) return;
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
     $$('button', filters).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     const g = b.dataset.group;
-    let shown = 0;
-    $$('.card').forEach((c) => {
-      const on = g === 'All' || c.dataset.group === g;
-      c.hidden = !on;
-      if (on) shown++;
-    });
-    $('#filterStatus').textContent = `Showing ${shown} project${shown === 1 ? '' : 's'}${g === 'All' ? '' : ` from ${g}`}.`;
+    const apply = () => {
+      let shown = 0;
+      $$('.card', grid).forEach((c) => {
+        const on = g === 'All' || c.dataset.group === g;
+        c.hidden = !on;
+        if (on) shown++;
+      });
+      layoutWork();
+      $('#filterStatus').textContent = `Showing ${shown} project${shown === 1 ? '' : 's'}${g === 'All' ? '' : ` from ${g}`}.`;
+    };
+    if (!motion) { apply(); return; }
+    // the prints on the table fade out together, then the new set is laid down like the first time
+    clearTimeout(swapTimer);
+    grid.classList.add('is-leaving');
+    swapTimer = setTimeout(() => {
+      grid.classList.add('is-resetting');
+      $$('.card', grid).forEach((c) => c.classList.remove('is-in'));
+      apply();
+      void grid.offsetHeight;
+      grid.classList.remove('is-resetting', 'is-leaving');
+      revealCards($$('.card:not([hidden])', grid));
+    }, 200);
   });
 
   const grid = $('#grid');
+  let swapTimer = 0, fitTimer = 0, lastCols = 0;
+  const cols = () => getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  // one wide card leads only when that makes every row complete (all 12 in 3 or 2 columns need none)
+  function layoutWork() {
+    const vis = $$('.card:not([hidden])', grid), c = cols();
+    lastCols = c;
+    vis.forEach((el, i) => el.classList.toggle('card--feature', i === 0 && c > 1 && vis.length > 1 && (vis.length + 1) % c === 0));
+  }
+  addEventListener('resize', () => {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(() => { if (cols() !== lastCols) layoutWork(); }, 150);
+  });
+
   P.forEach((p, k) => {
-    grid.append(h('li', { class: `card reveal${k === 0 ? ' card--feature' : ''}`, 'data-group': p.group || '' },
+    grid.append(h('li', { class: 'card', 'data-group': p.group || '' },
       h('div', { class: 'card__media' }, h('span', { class: 'card__frame' }, h('img', { src: coverURLs[k], alt: '', width: 1024, height: 768, decoding: 'async' }))),
       h('div', { class: 'card__body' },
         h('p', { class: 'card__meta' }, `${p.type} · ${p.year}`),
@@ -151,6 +179,7 @@ function buildWork() {
         h('ul', { class: 'card__tags', 'aria-label': 'Stack' }, (p.stack || []).slice(0, 4).map((t) => h('li', {}, t))),
         h('span', { class: 'card__cta', 'aria-hidden': 'true' }, 'Read case study →'))));
   });
+  layoutWork();
 
   const track = $('#floorTrack');
   const imgs = coverURLs.map((u) => h('img', { src: u, alt: '' }));
@@ -324,6 +353,30 @@ function wireReveal() {
     if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
   }), { rootMargin: '0px 0px -6% 0px' });
   $$('.reveal, .rise').forEach((e) => io.observe(e));
+  revealCards($$('.card'));
+}
+
+/* the work grid: each print is laid down, then its picture rises into the window.
+   Cards that arrive together go left to right; a picture is revealed only once it can be drawn. */
+let cardIO = null;
+function revealCards(cards) {
+  if (!motion) { cards.forEach((c) => c.classList.add('is-in')); return; }
+  if (!cardIO) cardIO = new IntersectionObserver((ents) => {
+    const arriving = ents.filter((en) => en.isIntersecting).map((en) => en.target);
+    arriving.sort((a, b) => {
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return (ra.top - rb.top) || (ra.left - rb.left);
+    });
+    arriving.forEach((c, i) => {
+      cardIO.unobserve(c);
+      c.style.setProperty('--d', `${Math.min(i, 3) * 90}ms`);
+      const img = $('.card__frame img', c);
+      const ready = img.complete ? Promise.resolve()
+        : Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
+      ready.then(() => requestAnimationFrame(() => c.classList.add('is-in')));
+    });
+  }, { threshold: 0.18, rootMargin: '0px 0px -4% 0px' });
+  cards.forEach((c) => cardIO.observe(c));
 }
 
 function wireTilt() {

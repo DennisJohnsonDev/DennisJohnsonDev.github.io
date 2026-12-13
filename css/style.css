@@ -267,17 +267,17 @@ html.over-card body { cursor: pointer; }
 }
 .card { position: relative; display: flex; flex-direction: column; }
 .card[hidden] { display: none; }
-@media (min-width: 900px) {
-  .card--feature { grid-column: span 2; }
-  .card--feature .card__title { font-size: clamp(30px, 2.8vw, 42px); }
-}
+/* main.js widens the first card only when that completes every row */
+.card--feature { grid-column: span 2; }
+.card--feature .card__title { font-size: clamp(30px, 2.8vw, 42px); }
 .card__media {
   padding: clamp(6px, 0.6vw, 10px); background: var(--print);
   box-shadow: 14px 20px 40px -22px rgba(10, 12, 18, 0.45), 1px 2px 4px rgba(10, 12, 18, 0.08);
   transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.6s var(--ease), box-shadow 0.4s;
+  transition: transform 0.6s var(--ease), box-shadow 0.4s,
+    translate 1.2s var(--ease) var(--d, 0s), opacity 0.7s var(--ease) var(--d, 0s);
 }
-.card__frame { display: block; overflow: hidden; }
+.card__frame { position: relative; display: block; overflow: hidden; }
 /* the scroll drift (--py) follows instantly; only the hover zoom eases */
 @property --zoom { syntax: '<number>'; inherits: true; initial-value: 1.1; }
 .card { --zoom: 1.1; transition: --zoom 0.9s var(--ease); }
@@ -285,7 +285,32 @@ html.over-card body { cursor: pointer; }
   width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover;
   transform: translate3d(0, var(--py, 0px), 0) scale(var(--zoom));
   backface-visibility: hidden;
+  transition: translate 1.4s var(--ease) calc(var(--d, 0s) + 0.08s), scale 1.6s var(--ease) calc(var(--d, 0s) + 0.08s);
 }
+
+/* arrival, like the headings: the print is laid down, its picture rises into the window
+   (a sheet of print paper lifts off it), then the words follow. Transforms and opacity only. */
+.card__frame::after {
+  content: ''; position: absolute; inset: -1px; background: var(--print); pointer-events: none;
+  transition: translate 1s cubic-bezier(0.5, 0, 0.12, 1) calc(var(--d, 0s) + 0.05s);
+}
+.card__body > * {
+  transition: opacity 0.8s var(--ease) calc(var(--d, 0s) + 0.34s + var(--k, 0) * 55ms),
+    translate 1s var(--ease) calc(var(--d, 0s) + 0.34s + var(--k, 0) * 55ms);
+}
+.card__body > :nth-child(2) { --k: 1; }
+.card__body > :nth-child(3) { --k: 2; }
+.card__body > :nth-child(n + 4) { --k: 3; }
+html:not(.motion-off) .card:not(.is-in) .card__media { opacity: 0; translate: 0 36px; }
+html:not(.motion-off) .card:not(.is-in) .card__frame img { translate: 0 9%; scale: 1.1; }
+html:not(.motion-off) .card:not(.is-in) .card__body > * { opacity: 0; translate: 0 16px; }
+html:not(.motion-off) .card.is-in .card__frame::after { translate: 0 -101%; }
+.motion-off .card__frame::after { display: none; }
+.motion-off .card__body > *, .motion-off .card__frame img { transition: none; }
+/* switching filters: the prints fade out together, the new set arrives as above */
+.grid { transition: opacity 0.2s ease; }
+.grid.is-leaving { opacity: 0; }
+.grid.is-resetting *, .grid.is-resetting *::after { transition: none !important; }
 .card:hover { --zoom: 1.16; }
 .card:hover .card__media { box-shadow: 22px 32px 50px -22px rgba(10, 12, 18, 0.5), 1px 2px 4px rgba(10, 12, 18, 0.08); }
 .card__body { padding-top: 20px; }

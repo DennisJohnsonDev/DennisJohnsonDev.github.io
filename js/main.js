@@ -446,17 +446,38 @@ function measureHeld() {
   const wr = wrap.getBoundingClientRect();
   const r = t.getBoundingClientRect();
   const cs = getComputedStyle(t);
-  const c = document.createElement('canvas').getContext('2d');
-  c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const m = c.measureText(t.textContent);
-  const inkL = -m.actualBoundingBoxLeft, inkR = m.actualBoundingBoxRight;
+  const fs = parseFloat(cs.fontSize) || 100;
+  const ink = inkOf(t.textContent, `${cs.fontWeight} 200px ${cs.fontFamily}`);
+  // the page draws the letter a little narrower (font-stretch) than a canvas can; map canvas x onto the page
+  const k = ink ? clamp((r.width - (parseFloat(cs.letterSpacing) || 0)) / ink.w, 0.7, 1.2) * fs / 200 : 0;
+  const inkL = ink ? ink.l * k : r.width * 0.3, inkR = ink ? ink.r * k : r.width * 0.7;
+  const cx = r.left - wr.left + (inkL + inkR) / 2;
+  // wide enough that the stroke runs past both edges of the screen, wherever the letter sits on it
+  const reach = 2 * Math.max(r.left + (inkL + inkR) / 2, VW - r.left - (inkL + inkR) / 2, VH * 0.5);
   heldOrigin = {
-    x: r.left - wr.left + (inkL + inkR) / 2,
+    x: cx,
     y: r.top - wr.top + r.height * 0.55,
-    scale: Math.max(VW, VH) / Math.max(2, inkR - inkL) * 1.3,
+    scale: reach / Math.max(2, inkR - inkL) * 1.12,
   };
   wrap.style.transformOrigin = `${heldOrigin.x}px ${heldOrigin.y}px`;
   wrap.style.transform = saved;
+}
+
+/* where a letter's ink starts and ends, read from pixels: browsers disagree on canvas ink metrics */
+function inkOf(text, font) {
+  const cv = document.createElement('canvas');
+  cv.width = 640; cv.height = 320;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.font = font;
+  c.fillText(text, 200, 240);
+  const d = c.getImageData(0, 0, cv.width, cv.height).data;
+  let l = cv.width, r = -1;
+  for (let y = 0; y < cv.height; y++) {
+    for (let x = 0; x < cv.width; x++) {
+      if (d[(y * cv.width + x) * 4 + 3] > 127) { if (x < l) l = x; if (x > r) r = x; }
+    }
+  }
+  return r < 0 ? null : { l: l - 200, r: r + 1 - 200, w: c.measureText(text).width };
 }
 
 const absTop = (el) => { let y = 0, n = el; while (n) { y += n.offsetTop; n = n.offsetParent; } return y; };
@@ -678,6 +699,7 @@ async function start() {
   const contact = $('#contact');
   const held = $('#held');
   const heldText = $('#heldText');
+  const heldInk = $('#heldInk');
   const bar = $('#bar');
   const navLinks = $$('#nav a');
   const sections = $$('main > section');
@@ -800,6 +822,8 @@ async function start() {
         const z = smooth(0.1, 0.92, hp);
         const sc = Math.exp(Math.pow(z, 2.1) * Math.log(heldOrigin.scale));
         put(heldText, 'transform', sc > 1.0005 ? `scale(${sc.toFixed(4)})` : 'none');
+        // the last of the paper goes dark with the stroke, so the screen always ends fully black
+        put(heldInk, 'opacity', smooth(0.9, 1, z).toFixed(3));
         putAttr(held, 'data-theme', z > 0.85 ? 'dark' : 'light');
       }
     }

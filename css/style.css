@@ -712,9 +712,12 @@ html.is-settled .char, html.is-settled .word > span { animation: none !important
   text-align: center; color: var(--ink);
   will-change: transform;
 }
+.held__ink { position: absolute; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; }
+.held__text { position: relative; }
 .held__line { display: block; opacity: var(--rise, 1); transform: translateY(calc((1 - var(--rise, 1)) * 45%)); }
 .motion-off .held { padding: 18vh 0; }
 .motion-off .held__pin { position: relative; height: auto; }
+.motion-off .held__ink { display: none; }
 
 .contact { padding-top: calc(var(--bar) + clamp(48px, 9vh, 110px)); }
 

@@ -216,28 +216,105 @@ function fillProject(k) {
   document.title = `${p.name} — Dennis Johnson`;
 }
 
-// the cover flies from its card into the case study
-function flyCover(fromImg) {
-  const d = dlg();
-  const to = $('#pCover');
-  const a = fromImg.getBoundingClientRect();
-  const b = to.getBoundingClientRect();
-  if (!a.width || !b.width) return;
-  const ghost = fromImg.cloneNode();
-  ghost.className = 'fly';
-  Object.assign(ghost.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
-  d.append(ghost);
-  to.style.opacity = '0';
-  d.classList.add('is-flying');
+/* a print flying between the grid and the case study. It is laid out where it lands and transformed back
+   to where it starts, so only transforms animate. Its window is counter-scaled so the white border keeps
+   its true width at both ends, and the picture keeps its zoom and drift from the card. */
+const padOf = (el) => parseFloat(getComputedStyle(el).paddingLeft) || 0;
+const picTransform = (img) => { const t = getComputedStyle(img).transform; return t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix(); };
+let landing = null; // ends a flight still in the air
+
+function flyPrint({ a, pa, b, pb, src, picFrom = null, picTo = null, parent, duration, onEnd }) {
+  landing?.();
+  const pic = h('img', { src, alt: '' });
+  const win = h('span', {}, pic);
+  const ghost = h('div', { class: 'fly', 'aria-hidden': 'true' }, win);
   const sx = a.width / b.width, sy = a.height / b.height;
-  ghost.animate([
-    { transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${sx}, ${sy})` },
-    { transform: 'none' },
-  ], { duration: 720, easing: 'cubic-bezier(0.2, 0.75, 0.1, 1)' }).finished.finally(() => {
-    to.style.opacity = '';
-    ghost.parentNode && ghost.parentNode.removeChild(ghost);
-    d.classList.remove('is-flying');
+  const kx = ((a.width - 2 * pa) / a.width) / ((b.width - 2 * pb) / b.width);
+  const ky = ((a.height - 2 * pa) / a.height) / ((b.height - 2 * pb) / b.height);
+  const from = `translate(${(a.left - b.left).toFixed(1)}px, ${(a.top - b.top).toFixed(1)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+  const winFrom = `scale(${kx.toFixed(4)}, ${ky.toFixed(4)})`;
+  // the picture's transforms are given in screen pixels of their own end; bring the start into the landing frame
+  const local = (m, ux, uy) => (m ? `translate(${(m.e / ux).toFixed(2)}px, ${(m.f / uy).toFixed(2)}px) scale(${m.a.toFixed(4)})` : 'none');
+  const pFrom = local(picFrom, sx * kx, sy * ky), pTo = local(picTo, 1, 1);
+  Object.assign(ghost.style, {
+    left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px`,
+    padding: `${pb}px`, transform: from,
   });
+  win.style.transform = winFrom;
+  pic.style.transform = pFrom;
+  parent.append(ghost);
+
+  let done = false;
+  const anims = [];
+  const end = () => {
+    if (done) return;
+    done = true;
+    if (landing === end) landing = null;
+    onEnd();
+    ghost.remove();
+    anims.forEach((x) => x.cancel());
+  };
+  landing = end;
+  const o = { duration, easing: 'cubic-bezier(0.2, 0.75, 0.1, 1)', fill: 'forwards' };
+  const go = () => {
+    if (done) return;
+    anims.push(ghost.animate([{ transform: from }, { transform: 'none' }], o));
+    anims.push(win.animate([{ transform: winFrom }, { transform: 'none' }], o));
+    anims.push(pic.animate([{ transform: pFrom }, { transform: pTo }], o));
+    setTimeout(end, duration + 900); // never left hanging if the page is hidden mid-flight
+    return { landed: anims[0].finished };
+  };
+  // start once the flying copy can paint, so it never shows as an empty frame
+  return { end, ready: (pic.decode ? pic.decode() : Promise.resolve()).catch(() => {}).then(go) };
+}
+
+// opening: the print lifts off its card and lands as the case study's cover, while the page fades in around it
+function flyCover(fromImg) {
+  const to = $('#pCover');
+  const print = fromImg.closest('.card__media') || fromImg;
+  const a = print.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  if (!a.width || !a.height || !b.width || !b.height) return;
+  to.style.opacity = '0';
+  const f = flyPrint({
+    a, pa: padOf(print), b, pb: padOf(to), src: fromImg.currentSrc || fromImg.src,
+    picFrom: fromImg === print ? null : picTransform(fromImg), parent: dlg(), duration: 760,
+    onEnd: () => { print.style.visibility = ''; to.style.opacity = ''; },
+  });
+  f.ready.then((flown) => {
+    if (!flown) return;
+    print.style.visibility = 'hidden'; // lifted off the grid, not copied
+    // hand over only once the cover underneath is ready to show, so the swap is invisible
+    flown.landed.then(() => to.decode?.()).catch(() => {}).then(f.end);
+  });
+}
+
+// closing: the cover flies back into its card while the case study fades away. False when its card is not on screen.
+function flyBack(k, close) {
+  const card = document.querySelector(`.card__link[data-k="${k}"]`)?.closest('.card');
+  const print = card?.querySelector('.card__media');
+  const img = print?.querySelector('img');
+  if (!img || card.hidden || !card.classList.contains('is-in')) return false;
+  const to = $('#pCover');
+  const a = to.getBoundingClientRect();
+  const b = print.getBoundingClientRect();
+  const on = (r) => r.width > 0 && r.bottom > 0 && r.top < VH;
+  if (!on(a) || !on(b)) return false;
+  const d = dlg();
+  d.inert = true;
+  d.classList.add('is-returning');
+  to.style.opacity = '0';
+  const f = flyPrint({
+    a, pa: padOf(to), b, pb: padOf(print), src: to.currentSrc || to.src,
+    picTo: picTransform(img), parent: d, duration: 640,
+    onEnd: () => { close(); print.style.visibility = ''; to.style.opacity = ''; d.inert = false; },
+  });
+  f.ready.then((flown) => {
+    if (!flown) { f.end(); return; }
+    print.style.visibility = 'hidden';
+    flown.landed.catch(() => {}).then(f.end);
+  });
+  return true;
 }
 
 function showProject(k, { push = false, replace = false, from = null } = {}) {
@@ -248,6 +325,7 @@ function showProject(k, { push = false, replace = false, from = null } = {}) {
   else if (replace && location.hash !== url) history.replaceState({ project: P[k].id }, '', url);
   const d = dlg();
   if (!d.open) {
+    d.classList.toggle('via-card', !!(from && motion));
     d.showModal();
     root.classList.add('modal-open');
   }
@@ -260,16 +338,17 @@ function hideProject() {
   const d = dlg();
   if (!d.open) return;
   const k = current;
+  landing?.();
   const finish = () => {
-    d.classList.remove('is-closing');
     d.close();
+    d.classList.remove('is-closing', 'is-returning', 'via-card');
     root.classList.remove('modal-open');
     document.title = `${site.name.first} ${site.name.last} — ${site.role.replace(' — ', ', ')}`;
     const link = document.querySelector(`.card__link[data-k="${k}"]`);
     if (link) link.focus({ preventScroll: true });
   };
   if (!motion) finish();
-  else { d.classList.add('is-closing'); setTimeout(finish, 240); }
+  else if (!flyBack(k, finish)) { d.classList.add('is-closing'); setTimeout(finish, 240); }
 }
 
 function closeProject() {
